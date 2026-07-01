@@ -128,6 +128,7 @@
         logical            :: input_o3_file_is_mmr=.true.     ! Does the ozone input file contain values as a mass mixing ratio (set to true) or a volume mixing ratio (set to false)?
         logical            :: do_read_h2o=.false.             ! read water vapor from an external file?
         character(len=256) :: h2o_file='h2o'                  !  file name of h2o file to read
+        character(len=256) :: h2o_field='h2o'                 ! Chung 08/2023: field name of h2o (q)
         logical            :: do_read_co2=.false.             ! read co2 concentration from an external file?
         character(len=256) :: co2_file='co2'                  !  file name of co2 file to read
         character(len=256) :: co2_variable_name='co2'         !  field name of co2 file to read
@@ -202,12 +203,19 @@
         real   :: coalb_toa_tanh_tropic_lat = 10
         real   :: coalb_toa_tanh_tropic_amp = 0
 !!!!!!!!!!!!
+!!!!! Chung 02/2024
+        integer  :: num_input_times = 12   ! number of times during year in input h2o file
+        real, allocatable, dimension(:,:,:,:) ::  input_h2o ! h2o read from file
+!        real, allocatable, dimension(:,:,:) ::  input_h2o ! h2o read from file ! no time dim test
+
+!!!!! Chung 02/2024
 
 !-------------------------------------------------s--------------------------------------------------------------
 !
 !-------------------- diagnostics fields -------------------------------
 
         integer :: id_tdt_rad, id_tdt_sw, id_tdt_lw, id_coszen, id_flux_sw, id_flux_lw, id_olr, id_toa_sw, id_albedo,id_ozone, id_co2, id_fracday, id_half_level_temp, id_full_level_temp
+        integer :: id_input_q ! Chung 2023/09/07
         character(len=14), parameter :: mod_name_rad = 'rrtm_radiation' !s changed parameter name from mod_name to mod_name_rad as compiler objected, presumably because mod_name also defined in idealized_moist_physics.F90 after use rrtm_vars is included. 
         real :: missing_value = -999.
 
@@ -229,7 +237,7 @@
              &do_coalb_toa_P2, coalb_toa_P2_a0, del_coalb_toa_P2,&      ! new nml by Chung:coalbedo
              &do_coalb_toa_tanh, coalb_toa_tanh_polar_lat , coalb_toa_tanh_polar_amp, & !!! new nml by Chung
              &coalb_toa_tanh_a0, coalb_toa_tanh_tropic_lat, coalb_toa_tanh_tropic_amp,& !!! new nml by Chung
-             & ozone_field ! Chung 10/2021
+             & ozone_field, h2o_field ! Chung 10/2021, 08/2023
 
       end module rrtm_vars
 !*****************************************************************************************
@@ -257,9 +265,9 @@
           use fms_mod, only:          open_namelist_file, check_nml_error,  &
                                       &mpp_pe, mpp_root_pe, close_file, &
                                       &write_version_number, stdlog, &
-                                      &error_mesg, NOTE, WARNING, FATAL
+                                      &error_mesg, NOTE, WARNING, FATAL    , read_data !!!!! Chung 02/2024
           use time_manager_mod, only: time_type, length_of_day, get_time
-	  use transforms_mod,   only: get_grid_domain
+	  use transforms_mod,   only: get_grid_domain        , grid_domain !!! Chung 02/2024 test for read_data
 ! Local variables
           implicit none
           
@@ -268,7 +276,7 @@
           integer(kind=im),intent(in)       :: ncols,nlay
           real(kind=rb),dimension(:,:),intent(in),optional :: lonb,latb !s Changed to 2d arrays as 2013 interpolator expects this. 
 
-          integer :: i,k,seconds, time_step_seconds,res
+          integer :: i,k,seconds, time_step_seconds,res     , j !!! Chung 02/2024 for read_data
 
           integer :: ierr, io, unit, is, ie, js, je
 
@@ -348,6 +356,10 @@
                register_diag_field ( mod_name_rad, 't_full_rrtm',axes(1:3) , Time, &
                  'Full level temperatures used by RRTM', &
                  'K', missing_value=missing_value               )                     
+
+          id_input_q  = & ! Chung 2023/09/07
+               register_diag_field ( mod_name_rad, 'input_q', axes(1:3), Time, &
+                 'Input q', 'kg/kg', missing_value=missing_value    )
 ! 
 !------------ make sure namelist choices are consistent -------
 ! this does not work at the moment, as dt_atmos from coupler_mod induces a circular dependency at compilation
@@ -463,12 +475,30 @@
           endif
 
           if(do_read_ozone)then
-!             call interpolator_init (o3_interp, trim(ozone_file)//'.nc', lonb, latb, data_out_of_bounds=(/ZERO/))
-             call interpolator_init (o3_interp, trim(ozone_file),lonb, latb, data_out_of_bounds=(/ZERO/)) ! Chung 10/2021
+             call interpolator_init (o3_interp, trim(ozone_file)//'.nc', lonb, latb, data_out_of_bounds=(/ZERO/))
+!             call interpolator_init (o3_interp, trim(ozone_file),lonb, latb, data_out_of_bounds=(/ZERO/)) ! Chung 10/2021
           endif
 
           if(do_read_h2o)then
-             call interpolator_init (h2o_interp, trim(h2o_file)//'.nc', lonb, latb, data_out_of_bounds=(/ZERO/))
+!             call interpolator_init (h2o_interp, trim(h2o_file)//'.nc', lonb, latb, data_out_of_bounds=(/ZERO/))
+!             call interpolator_init (h2o_interp, trim(h2o_file), lonb, latb, data_out_of_bounds=(/ZERO/)) ! Chung 08/2023
+            !! Chung 02/2024
+
+!            allocate(input_h2o(is:ie,js:je,nlay_rrt,num_input_times+2))
+            allocate(input_h2o(is:ie,js:je,nlay_rrt,num_input_times))
+
+            do j = 1, num_input_times
+!              call read_data( trim(h2o_file),trim(h2o_field),input_h2o(:,:,:,j+1), grid_domain, timelevel=j ) !! Chung
+              call read_data( trim(h2o_file),trim(h2o_field),input_h2o(:,:,:,j), grid_domain,timelevel=j ) !! Chung
+            end do
+!            ! wrap edges of seasonal cycle for interpolation
+!            input_h2o(:,:,:,1) = input_h2o(:,:,:,num_input_times+1)
+!            input_h2o(:,:,:,num_input_times+2) = input_h2o(:,:,:,2)
+
+
+!            allocate(input_h2o(is:ie,js:je,nlay_rrt))
+!            call read_data( trim(h2o_file),trim(h2o_field),input_h2o,grid_domain ) !! Chung ! no time
+
           endif
 
           if(do_read_co2)then
@@ -622,7 +652,11 @@
 	  integer :: year_in_s
           real :: r_seconds, r_days, r_total_seconds, frac_of_day, frac_of_year, gmt, time_since_ae, rrsun, dt_rad_radians, day_in_s, r_solday, r_dt_rad_avg
 
-
+          !!!!! Chung 02/2024 test for read_data
+          real :: days_in_year = 360
+          real :: day = 0.0
+          integer :: n
+          !!!!! Chung 02/2024 test for read_data
 
 ! debug
           integer :: indx2(2),indx(3),ii,ji,ki
@@ -756,8 +790,8 @@
 
           !get ozone 
           if(do_read_ozone)then
-!             call interpolator( o3_interp, Time_loc, p_half, o3f, trim(ozone_file))
-             call interpolator( o3_interp, Time_loc, p_half, o3f,trim(ozone_field)) ! Chung 10/2021
+             call interpolator( o3_interp, Time_loc, p_half, o3f, trim(ozone_file))
+!             call interpolator( o3_interp, Time_loc, p_half, o3f,trim(ozone_field)) ! Chung 10/2021
 
              if (input_o3_file_is_mmr) then
                  o3f = o3f * (1000. * gas_constant / rdgas ) / wtmozone !RRTM expects all abundances to be volume mixing ratio. So if input file is mass mixing ratio, it must be converted to volume mixing ratio using the molar masses of dry air and ozone. 
@@ -799,8 +833,46 @@
           !! water vapor stuff
           ! read water vapor
           if(do_read_h2o)then
-             call interpolator( h2o_interp, Time_loc, p_half, q_tmp, trim(h2o_file))
+!             call interpolator( h2o_interp, Time_loc, p_half, q_tmp, trim(h2o_file))
+!             call interpolator( h2o_interp, Time_loc, p_half, q_tmp, trim(h2o_field)) ! Chung 08/2023
+
+            !!!!! Chung 02/2024 test for read_data
+            ! linearly interpolate from input file time to model time at each location
+            ! find model time
+            call get_time(Time,seconds,days)
+            day = real(days) + real(seconds)/86400   !!!!! It is an integer (by Chung 11/02/2021)
+            ! make sure day is between 0 and days_in_year=360
+            do while (day .lt. 0)
+              day = day + days_in_year
+            end do
+            do while (day .ge. days_in_year)
+              day = day - days_in_year
+            end do
+!            ! find index of nearest input time below
+!            n=floor(day*num_input_times/days_in_year+1.5) ! integer: num_input_times =12
+!            do i = 1, size(input_h2o,1)
+!              do j = 1, size(input_h2o,2)
+!                do k = 1, size(input_h2o,3)
+!                  q_tmp(i,j,k)=input_h2o(i,j,k,n)+(input_h2o(i,j,k,n+1)-input_h2o(i,j,k,n))*((day*num_input_times/days_in_year+1.5)-n)
+!                enddo
+!              enddo
+!            enddo
+
+
+            n=floor(day*num_input_times/days_in_year+1) ! integer: num_input_times =12
+            q_tmp = input_h2o(:,:,:,n)
+
+
+            !!!!! Chung 02/2024 test for read_data
+
+!            q_tmp = input_h2o
+
           endif
+!!! Chung: can output q_tmp here
+          if ( id_input_q > 0 ) then
+             used = send_data ( id_input_q, q_tmp , Time)
+          endif
+!!! Chung 2023/09/07
 
           ! fixed water vapor
           if(do_fixed_water)then

@@ -37,13 +37,14 @@ use  field_manager_mod, only: MODEL_ATMOS
 
 use tracer_manager_mod, only: get_tracer_names, get_number_tracers
 
-use      constants_mod, only: HLV, PI, RHO_CP, CP_AIR, KELVIN
+use      constants_mod, only: HLV, PI, RHO_CP, CP_AIR, KELVIN, & 
+                              HLF, DENS_ICE, TFREEZE ! NTL 01/23 for sea ice code 
 
 use   diag_manager_mod, only: register_diag_field, register_static_field, send_data
 
-use   time_manager_mod, only: time_type     , get_time ! Chung add get_time
+use   time_manager_mod, only: time_type
 
-use     transforms_mod, only: get_deg_lat, get_deg_lon, grid_domain
+use     transforms_mod, only: get_deg_lat, get_deg_lon, grid_domain, area_weighted_global_mean
 
 use      vert_diff_mod, only: surf_diff_type
 
@@ -56,7 +57,6 @@ use interpolator_mod, only: interpolate_type,interpolator_init&
      &,CONSTANT,interpolator
 !mj q-flux
 use qflux_mod, only: qflux_init,qflux,warmpool
-
 
 implicit none
 private
@@ -112,8 +112,7 @@ logical :: do_ape_sst       = .false. ! use the AquaPlanet Experiement (APE) sst
 logical :: specify_sst_over_ocean_only = .false.
 logical :: do_calc_eff_heat_cap = .true. ! assumes specified SST are off the default.
 
-character(len=256) :: sst_file 
-character(len=256) :: sst_file_Chung,sst_field_Chung ! Chung 09/2021
+character(len=256) :: sst_file  ,sst_field ! Chung
 character(len=256) :: land_option = 'none'
 real,dimension(10) :: slandlon=0,slandlat=0,elandlon=-1,elandlat=-1
 !s End mj extra options
@@ -130,32 +129,35 @@ logical :: add_latent_heat_flux_anom = .false.
 character(len=256) :: flux_lhe_anom_file_name  = 'INPUT/flux_lhe_anom.nc'
 character(len=256) :: flux_lhe_anom_field_name = 'flux_lhe_anom'
 
-!!!!! thermodynamic ice !!!!! Chung add 05/2021
-logical :: do_prescribe_albedo     = .false. ! prescribe albedo (default ISCA model)
-logical :: do_thermodynamic_albedo = .true.  ! use thermodynamic ice by Ian Eisenman, XZ 02/2018
- logical :: do_thickness_lock      = .false. ! fix ice thickness
- character(len=256) :: ice_thickness_file = 'INPUT/h_ice.nc' ! specified ice thickness
- character(len=256) :: ice_thickness_field= 'h_ice' ! (optional) variable name ! Chung add 09/2021
-  logical :: do_fraction_lock      = .false. ! fix ice fraction
-  character(len=256) :: ice_fraction_file = 'INPUT/a_ice.nc' ! specified ice fraction
-  character(len=256) :: ice_fraction_field= 'a_ice' ! (optional) variable name !Chung add 11/2021
- integer  :: num_input_times_h = 72   ! number of times during year in input h_ice file ### ### Chung 09/2021
- ! Sea ice parameters by Ian Eisenman, XZ 02/2018
- logical :: sea_ice_in_mixed_layer = .true.  ! include sea ice model
- logical :: ice_as_albedo_only = .false.     ! no sea ice thermodynamics, but change albedo when ML temp = TFREEZE
- logical :: sfc_melt_from_file = .false.     ! whether to compute ice surface melt based on input surface temperature file
- character(len=256) :: sfc_melt_file = 'INPUT/t_sfc.nc' ! (optional) specified t_surf for ice surface melt
- character(len=256) :: sfc_melt_field= 't_surf' ! (optional) variable name ! Chung add 09/2021
- integer  :: num_input_times = 12 ! 72  ! number of times during year in input t_surf file
- ! parameters for sea ice model, XZ 02/2018
- real :: L_ice = 3e8 ! latent heat of fusion (J/m^3)
- real, parameter  :: k_ice = 2 ! conductivity of ice (W/m/K)
- real, parameter  :: ice_basal_flux_const = 120 ! linear coefficient for heat flux from ocean to ice base (W/m^2/K)
- real :: t_ice_base = 273.15 ! temperature at base of ice, taken to be freshwater freezing point
- real :: t_surf_freeze = 273.15
- real    :: thermodynamic_albedo_ocn = 0.1  ! surface albedo where there is not sea ice, XZ 02/2018
- real    :: thermodynamic_albedo_ice = 0.4  ! surface albedo where there is sea ice, XZ 02/2018
-!!!!!
+! THERMO ICE OPTIONS - NTL 01/23
+logical :: do_explicit = .false. ! explicit or implicit timestepping for ice
+logical :: do_thermo_ice = .false. ! do thermodynamic sea ice? 
+real :: thermo_ice_albedo = 0.4 ! from Feldl & Merlis - original XZ is 0.8, M. England 0.6 
+!real :: L_thermo_ice = DENS_ICE * HLF ! latent heat of fusion (J/m^3) 
+real :: L_thermo_ice = 3e8 ! latent heat of fusion (J/m^3) !!!!! Chung_test 06/26/2025
+
+real, parameter  :: k_thermo_ice = 2 ! conductivity of ice (W/m/K)
+real, parameter  :: thermo_ice_basal_flux_const = 120 ! linear coefficient for heat flux from ocean to ice base (W/m^2/K)
+real :: t_thermo_ice_base = TFREEZE ! temperature at base of ice, taken to be freshwater freezing point
+real :: t_surf_freeze = TFREEZE
+logical :: do_var_thermo_ice_albedo = .false.
+real :: thermo_ice_nudge_timescale = 30. * 86400. ! default:7 days --> 30 days
+logical :: do_nudge_ice = .false. 
+logical :: do_nudging_correction = .false.
+logical :: correct_nh_only = .false.
+logical :: diff_correction = .false.
+character(len=256) :: nudge_ice_file_name = 'nudge_ice'
+character(len=256) :: nudge_ice_field = 'nudge_ice' ! Chung 05/2025
+logical :: time_varying_nudge_ice = .true.
+logical :: do_prescribe_albedo = .false.
+character(len=256) :: albedo_file_name = 'albedo'
+character(len=256) :: albedo_field = 'albedo' ! Chung 05/2025
+logical :: time_varying_albedo = .true.
+logical :: prescribe_nh_albedo_only = .false.
+logical :: read_const_correct = .true. 
+logical :: read_nudge_out = .true. 
+logical :: albedo_from_nudge_file = .false.
+logical :: thin_ice_melt = .true. ! Chung 06/2025
 
 namelist/mixed_layer_nml/ evaporation, depth, qflux_amp, qflux_width, tconst,&
                               delta_T, prescribe_initial_dist,albedo_value,  &
@@ -164,7 +166,7 @@ namelist/mixed_layer_nml/ evaporation, depth, qflux_amp, qflux_width, tconst,&
                               do_qflux,do_warmpool,                          &  !mj
                               albedo_choice,higher_albedo,albedo_exp,        &  !mj
                               albedo_cntr,albedo_wdth,lat_glacier,           &  !mj
-                              do_read_sst,do_sc_sst,sst_file,                &  !mj
+                              do_read_sst,do_sc_sst,sst_file,     sst_field, &  !mj Chung
                               land_option,slandlon,slandlat,                 &  !mj
                               elandlon,elandlat,                             &  !mj
                               land_h_capacity_prefactor,                     &  !s
@@ -174,15 +176,12 @@ namelist/mixed_layer_nml/ evaporation, depth, qflux_amp, qflux_width, tconst,&
                               ice_albedo_value, specify_sst_over_ocean_only, &
                               ice_concentration_threshold,                   &
                               add_latent_heat_flux_anom,flux_lhe_anom_file_name,&
-                              flux_lhe_anom_field_name, do_ape_sst, qflux_field_name  ,&
-                              !!!!!
-                              sst_file_Chung, sst_field_Chung , &
-                              !!!!! thermodynamic ice !!!!! Chung
-                              do_prescribe_albedo, do_thermodynamic_albedo, &
-                              do_thickness_lock,ice_thickness_file,ice_thickness_field, &
-                              do_fraction_lock,ice_fraction_file,ice_fraction_field, & !!! Chung 11/2021
-                              sea_ice_in_mixed_layer,ice_as_albedo_only, sfc_melt_from_file,sfc_melt_file,sfc_melt_field,&
-                              t_surf_freeze, thermodynamic_albedo_ocn, thermodynamic_albedo_ice
+                              flux_lhe_anom_field_name, do_ape_sst, qflux_field_name,&
+                              do_explicit, do_thermo_ice, thermo_ice_albedo, t_surf_freeze, t_thermo_ice_base, & 
+                              do_var_thermo_ice_albedo,& ! ICE, NTL 01/23
+                              do_nudge_ice, nudge_ice_file_name, nudge_ice_field , thermo_ice_nudge_timescale, time_varying_nudge_ice, & ! Chung
+                              do_nudging_correction, correct_nh_only, do_prescribe_albedo, time_varying_albedo, albedo_file_name, albedo_field, & ! Chung
+                              prescribe_nh_albedo_only, diff_correction, read_const_correct, read_nudge_out, albedo_from_nudge_file    , thin_ice_melt
 
 !=================================================================================================================================
 
@@ -201,21 +200,23 @@ integer ::                                                                    &
      id_albedo,            &   ! mj albedo
      id_ice_conc,          &   ! st ice concentration
      id_delta_t_surf,      &
-     !!!!! thermodynamic ice !!!!! Chung
-     ! Sea ice by Ian Eisenman, XZ 02/2018
-     id_h_ice,             &   ! sea ice thickness
-     id_a_ice,             &   ! sea ice fractional area
+     ! NTL 01/23 thermodynamic sea ice 
+     id_h_thermo_ice,             &   ! sea ice thickness
      id_t_ml,              &   ! mixed layer temperature
-     id_flux_ice               ! conductive heat flux through ice
+     id_flux_thermo_ice, &              ! conductive heat flux through ice
+     id_ice_nudge_flux, &
+     id_ice_nudge_correction, &
+     id_ice_nudge_flux_avg, &
+     id_ice_nudge_correction_avg, &
+     id_ice_nudge_correction_chk, &!NTL_DELETE
+     id_ice_nudge_flux_thin_avg, &      ! thin_ice_melt-only contribution
+     id_ice_nudge_correction_thin_avg   !
 
 real, allocatable, dimension(:,:)   ::                                        &
      ocean_qflux,           &   ! Q-flux
      ice_concentration,     &   ! ice_concentration
      rad_lat_2d,            &   ! latitude in radians
-     flux_lhe_anom, flux_q_total, &
-     !!!!! thermodynamic ice !!!!! Chung
-     ! Sea ice by Ian Eisenman, XZ 02/2018
-     t_surf_for_melt            ! if sfc_melt_from_file, current time t_surf from input file (otherwise, =t_surf)
+     flux_lhe_anom, flux_q_total
 
 real, allocatable, dimension(:)   :: deg_lat, deg_lon
 
@@ -239,18 +240,24 @@ real, allocatable, dimension(:,:)   ::                                        &
      zsurf,                 &   ! mj know about topography
      land_sea_heat_capacity,&
      sst_new,               &   ! mj input SST
-     albedo_initial!,        &
-
-real, allocatable, dimension(:,:)   ::                                        & ! Chung 10/19/2021
-     !!!!! thermodynamic ice !!!!! Chung
-     ! Sea ice by Ian Eisenman, XZ 02/2018
+     albedo_initial,        &
+     ! NTL 01/23 thermodynamic sea ice 
      dFdt_surf,             &   ! d(corrected_flux)/d(t_surf), for calculation of ice sfc temperature
      delta_t_ml,            &   ! Increment in mixed layer temperature
-     delta_h_ice,           &   ! Increment in sea ice thickness
-     delta_t_ice,           &   ! Increment in ice (steady-state) surface temperature
-     flux_ice                   ! Conductive heat flux through ice
+     delta_h_thermo_ice,           &   ! Increment in sea ice thickness
+     delta_t_thermo_ice,           &   ! Increment in ice (steady-state) surface temperature
+     flux_thermo_ice,              &   ! Conductive heat flux through ice
+     corrected_flux_noq
+real, allocatable, dimension(:,:) :: h_thermo_ice_in, nudge_flux, nudge_correction, albedo_in
+real, allocatable, dimension(:,:) :: delta_t_surf_correct, delta_t_surf_nocorrect !NTL_DELETE
+real :: const_nudge_correction 
+type(interpolate_type),save :: nudge_ice_interp
+type(interpolate_type),save :: albedo_interp
 
 logical, allocatable, dimension(:,:) ::      land_mask
+
+real :: gm_nudge_thin, gm_corr_thin   ! thin_ice_melt global-mean readout
+
 
 !mj read sst from input file
   type(interpolate_type),save :: sst_interp
@@ -258,26 +265,19 @@ logical, allocatable, dimension(:,:) ::      land_mask
   type(interpolate_type),save :: ice_interp
   type(interpolate_type),save :: flux_lhe_anom_interp  
 
-!!!!! thermodynamic ice !!!!! Chung add 05/2021
-real, allocatable, dimension(:,:,:) ::  input_t_sfc ! Sfc temp read from file for ice sfc melt
-real, allocatable, dimension(:,:,:) ::  input_h_ice ! ice thickness read from file for thickness locking
-real, allocatable, dimension(:,:,:) ::  input_a_ice ! ice fraction read from file for thickness locking 11/2021
-!real, allocatable, dimension(:,:,:) ::  input_tt, input_hh ! Chung 09/2021
-
-
 real inv_cp_air
 
 !=================================================================================================================================
 contains
 !=================================================================================================================================
 
-subroutine mixed_layer_init(is, ie, js, je, num_levels, t_surf, bucket_depth, axes, Time, albedo, rad_lonb_2d,rad_latb_2d, land, restart_file_bucket_depth ,&
-!!!!! thermodynamic ice !!!!! Chung
-h_ice, a_ice,t_ml )
+subroutine mixed_layer_init(is, ie, js, je, num_levels, t_surf, &
+                            h_thermo_ice, t_ml, const_correct, nudge_out, & ! NTL 01/23 thermodynamic sea ice 
+                            bucket_depth, axes, Time, albedo, rad_lonb_2d,rad_latb_2d, land, restart_file_bucket_depth)
 
 type(time_type), intent(in)       :: Time
 real, intent(out), dimension(:,:) :: t_surf, albedo 
-real, intent(out), dimension(:,:) :: h_ice, a_ice, t_ml !!!!! thermodynamic Chung
+real, intent(out), dimension(:,:) :: h_thermo_ice, t_ml, const_correct, nudge_out ! NTL 01/23 thermodynamic sea ice 
 real, intent(out), dimension(:,:,:) :: bucket_depth
 integer, intent(in), dimension(4) :: axes
 real, intent(in), dimension(:,:) :: rad_lonb_2d, rad_latb_2d
@@ -341,28 +341,39 @@ allocate(beta_lw                 (is:ie, js:je))
 allocate(delta_t_surf            (is:ie, js:je))
 allocate(eff_heat_capacity       (is:ie, js:je))
 allocate(corrected_flux          (is:ie, js:je))
+allocate(corrected_flux_noq      (is:ie, js:je)) ! NTL 01/23 thermodynamic sea ice 
 allocate(t_surf_dependence       (is:ie, js:je))
 allocate (albedo_initial         (is:ie, js:je))
 allocate(land_sea_heat_capacity  (is:ie, js:je))
 allocate(zsurf                   (is:ie, js:je))
 allocate(sst_new                 (is:ie, js:je))
 allocate(land_mask                 (is:ie, js:je)); land_mask=land
-!!!!! thermodynamic ice !!!!! Chung
-! Sea ice by Ian Eisenman, XZ 02/2018
-allocate(t_surf_for_melt         (is:ie, js:je))
+
+! NTL 01/23 thermodynamic sea ice 
 allocate(dFdt_surf               (is:ie, js:je))
 allocate(delta_t_ml              (is:ie, js:je))
-allocate(delta_h_ice             (is:ie, js:je))
-allocate(delta_t_ice             (is:ie, js:je))
-allocate(flux_ice                (is:ie, js:je))
-allocate(input_t_sfc             (ie-is+1, je-js+1, num_input_times+2))
-allocate(input_h_ice             (ie-is+1, je-js+1, num_input_times_h+2))
-!allocate(input_tt    (ie-is+1, je-js+1, num_input_times))   ! Chung 09/2021
-!allocate(input_hh    (ie-is+1, je-js+1, num_input_times_h)) ! Chung 09/2021
-allocate(input_a_ice             (ie-is+1, je-js+1, num_input_times_h+2))
+allocate(delta_h_thermo_ice      (is:ie, js:je))
+allocate(delta_t_thermo_ice      (is:ie, js:je))
+allocate(flux_thermo_ice         (is:ie, js:je))
+allocate(h_thermo_ice_in         (is:ie, js:je))
+allocate(albedo_in               (is:ie, js:je))
+allocate(nudge_flux              (is:ie, js:je))
+allocate(nudge_correction        (is:ie, js:je))
+allocate(delta_t_surf_nocorrect  (is:ie, js:je)) !NTL_DELETE
+allocate(delta_t_surf_correct    (is:ie, js:je)) !NTL_DELETE
+!
+!see if restart file exists for the surface temperature
+!
+
 
 ! latitude will be needed for oceanic q flux
 !s Moved up slightly so that rad_lat_2d can be used in initial temperature distribution if necessary.
+
+if (do_thermo_ice .and. (.not. do_explicit)) then 
+  call error_mesg('mixed_layer','setting do_explicit .true. for consistency with sea ice', WARNING)
+  do_explicit = .true.
+endif 
+
 
 call get_deg_lat(deg_lat)
 do j=js,je
@@ -382,71 +393,34 @@ call get_deg_lon(deg_lon)
     !mj read fixed SSTs
     if( do_read_sst ) then
 !        call interpolator_init( sst_interp, trim(sst_file)//'.nc', rad_lonb_2d, rad_latb_2d, data_out_of_bounds=(/CONSTANT/) )
-      !! Chung 09/2021
-      call interpolator_init( sst_interp, trim(sst_file_Chung), rad_lonb_2d, rad_latb_2d, data_out_of_bounds=(/CONSTANT/) )
+!        call interpolator_init( sst_interp, trim(sst_file), rad_lonb_2d, rad_latb_2d, data_out_of_bounds=(/CONSTANT/) ) ! Chung
+        call interpolator_init( sst_interp, trim(sst_file), rad_lonb_2d, rad_latb_2d, &
+                                data_names=(/trim(sst_field)/), data_out_of_bounds=(/CONSTANT/) ) ! added 04/2026
     endif
 
 
-!!!!! thermodynamic ice !!!!! Chung
-  if ( do_prescribe_albedo .and. do_thermodynamic_albedo)  then
-    write(*,*) 'mixed_layer: error, do_prescribe_albedo and do_thermodynamic_albedo cannot be true at the same time'
-  elseif  (.not. do_prescribe_albedo .and. .not. do_thermodynamic_albedo) then
-    write(*,*) 'mixed_layer: error, do_prescribe_albedo and do_thermodynamic_albedo cannot be false at the same time'
-  endif
 
-if (do_thermodynamic_albedo) then
-  ! Sea ice by Ian Eisenman, XZ 02/2018
-  ! read seasonally-varying input_sfc_melt(lat,lon,time)
-  if ( sfc_melt_from_file .and. file_exist(trim(sfc_melt_file)) ) then
-    do j = 1, num_input_times
-      call read_data( trim(sfc_melt_file),trim(sfc_melt_field) ,input_t_sfc(:,:,j+1), grid_domain, timelevel=j ) !! Chung
-!      call read_data( trim(sfc_melt_file),trim(sfc_melt_field),input_tt, grid_domain,timelevel=j ) !! 2021/09/12 !! Chung !!
-    end do
-!    input_t_sfc(:,:,2:num_input_times+1)=input_tt !! 2021/09/12 !! Chung
-    ! wrap edges of seasonal cycle for interpolation
-    input_t_sfc(:,:,1)=input_t_sfc(:,:,num_input_times+1)
-    input_t_sfc(:,:,num_input_times+2)=input_t_sfc(:,:,2)
-  endif
 
-  ! locking ice thickness by Chung 05/2021  ! read seasonally-varying input_h_ice(lat,lon,time)
-  if ( do_thickness_lock .and. file_exist(trim(ice_thickness_file)) ) then
-    do j = 1, num_input_times_h
-      call read_data( trim(ice_thickness_file),trim(ice_thickness_field), input_h_ice(:,:,j+1), grid_domain, timelevel=j )
-!      call read_data( trim(ice_thickness_file),trim(ice_thickness_field), input_hh, grid_domain, timelevel=j ) !! 2021/09/25 !! Chung
-!      call read_data( trim(ice_thickness_file), 'h_ice', input_hh, grid_domain,timelevel=j ) !! 2021/09/12 !! Chung
-    end do
-!    input_h_ice(:,:,2:num_input_times_h+1)=input_hh !! 2021/09/12 !! Chung
-    ! wrap edges of seasonal cycle for interpolation
-    input_h_ice(:,:,1)=input_h_ice(:,:,num_input_times_h+1)
-    input_h_ice(:,:,num_input_times_h+2)=input_h_ice(:,:,2)
-  endif
-
-  ! locking ice fraction by Chung 11/2021  ! read seasonally-varying input_a_ice(lat,lon,time)
-  ! In order to solve the h_ice locking problem (cannot fix 100%)
-  if ( do_fraction_lock .and. file_exist(trim(ice_fraction_file)) ) then
-    do j = 1, num_input_times_h
-      call read_data( trim(ice_fraction_file),trim(ice_fraction_field),input_a_ice(:,:,j+1), grid_domain, timelevel=j )
-    end do
-    ! wrap edges of seasonal cycle for interpolation
-    input_a_ice(:,:,1)=input_a_ice(:,:,num_input_times_h+1)
-    input_a_ice(:,:,num_input_times_h+2)=input_a_ice(:,:,2)
-  endif
-
-endif !!!!! Chung
-
-!
-!see if restart file exists for the surface temperature
-!
 if (file_exist('INPUT/mixed_layer.res.nc')) then
 
    call nullify_domain()
    call read_data(trim('INPUT/mixed_layer.res'), 't_surf',   t_surf, grid_domain)
-
-   if (do_thermodynamic_albedo) then
-   !!!!! thermodynamic ice !!!!! Chung add 05/2021 ! Sea ice by Ian Eisenman, added by XZ 02/2018
-     call read_data(trim('INPUT/mixed_layer.res'), 'h_ice',  h_ice,grid_domain)
-     call read_data(trim('INPUT/mixed_layer.res'), 'a_ice',  a_ice,grid_domain)
-     call read_data(trim('INPUT/mixed_layer.res'), 't_ml',   t_ml,grid_domain)
+   if (do_thermo_ice) then 
+       call read_data(trim('INPUT/mixed_layer.res'), 'h_ice', h_thermo_ice, grid_domain) ! Chung:change var name > h_ice
+       call read_data(trim('INPUT/mixed_layer.res'), 't_ml', t_ml, grid_domain)
+       if (read_const_correct) then 
+         call read_data(trim('INPUT/mixed_layer.res'), 'const_correct', const_correct, grid_domain)
+       else 
+         const_correct(:,:) = 0.0 
+       endif 
+       if (read_nudge_out) then 
+         call read_data(trim('INPUT/mixed_layer.res'), 'nudge_out', nudge_out, grid_domain)
+       else 
+         nudge_out(:,:) = 0.0 
+       endif 
+       call read_data(trim('INPUT/mixed_layer.res'), 'albedo', albedo, grid_domain)
+   else if (do_prescribe_albedo) then 
+       call read_data(trim('INPUT/mixed_layer.res'), 'albedo', albedo, grid_domain)
    endif
    
    if (restart_file_bucket_depth) then
@@ -463,18 +437,36 @@ else if (file_exist('INPUT/swamp.res')) then
 else if( do_read_sst ) then !s Added so that if we are reading sst values then we can restart using them.
 
 !   call interpolator( sst_interp, Time, t_surf, trim(sst_file) )
-   call interpolator( sst_interp, Time, t_surf, trim(sst_field_Chung) ) !! Chung 09/2021
+   call interpolator( sst_interp, Time, t_surf, trim(sst_field) ) !! Chung 09/2021
 
 elseif (prescribe_initial_dist) then
 !  call error_mesg('mixed_layer','mixed_layer restart file not found - initializing from prescribed distribution', WARNING)
 
+    
     t_surf(:,:) = tconst - delta_T*((3.*sin(rad_lat_2d)**2.)-1.)/3.
-
+    if (do_thermo_ice) then  ! NTL 01/23 thermodynamic sea ice 
+        h_thermo_ice(:,:) = 0.0 
+        t_ml(:,:) = t_surf(:,:)
+        const_correct(:,:) = 0.0
+        nudge_out(:,:) = 0.0
+        albedo(:,:) = albedo_value
+        where(land) albedo(:,:) = land_albedo_prefactor * albedo_value
+        albedo_initial(:,:) = albedo (:,:)
+        !where(.not. land)
+        !    where (t_surf .lt. TFREEZE) albedo(:,:) = thermo_ice_albedo
+        !endwhere 
+    else if (do_prescribe_albedo) then 
+        albedo(:,:) = albedo_value
+        where(land) albedo(:,:) = land_albedo_prefactor * albedo_value
+        albedo_initial(:,:) = albedo (:,:)
+    endif
 else
 
   call error_mesg('mixed_layer','mixed_layer restart file not found - initializing from lowest model level temp', WARNING)
 
 endif
+
+
 
 id_t_surf = register_diag_field(mod_name, 't_surf',        &
                                 axes(1:2), Time, 'surface temperature','K')
@@ -488,25 +480,39 @@ id_heat_cap = register_static_field(mod_name, 'ml_heat_cap',        &
                                  axes(1:2), 'mixed layer heat capacity','joules/m^2/deg C')
 id_delta_t_surf = register_diag_field(mod_name, 'delta_t_surf',        &
                                  axes(1:2), Time, 'change in sst','K')
-
-if (do_prescribe_albedo) then ! == Chung: default code here
-  if (update_albedo_from_ice) then
+if (update_albedo_from_ice .or. do_thermo_ice .or. do_prescribe_albedo) then
     id_albedo = register_diag_field(mod_name, 'albedo',    &
                                  axes(1:2), Time, 'surface albedo', 'none')
-    id_ice_conc = register_diag_field(mod_name, 'ice_conc',    &
-                                 axes(1:2), Time, 'ice_concentration', 'none')
-  else
+    if (do_thermo_ice) then 
+    ! NTL 01/23 thermodynamic sea ice 
+        id_h_thermo_ice = register_diag_field(mod_name, 'h_ice',        & ! Chung:change var name > h_ice
+                                        axes(1:2), Time, 'sea ice thickness','m')
+        id_t_ml = register_diag_field(mod_name, 't_ml',        &
+                                        axes(1:2), Time, 'mixed layer tempeature','K')
+        id_flux_thermo_ice = register_diag_field(mod_name, 'flux_ice',        & ! Chung:change var name > flux_ice
+                                        axes(1:2), Time, 'conductive heat flux through sea ice','watts/m2')
+        id_ice_nudge_flux   = register_diag_field(mod_name, 'ice_nudge_flux',        &
+                                        axes(1:2), Time, 'nudging heat flux','watts/m2')     
+        id_ice_nudge_correction   = register_diag_field(mod_name, 'ice_nudge_correction',        &
+                                        axes(1:2), Time, 'nudging heat flux correction','watts/m2')   
+        id_ice_nudge_correction_chk   = register_diag_field(mod_name, 'ice_nudge_correction_chk',        &
+                                        axes(1:2), Time, 'nudging heat flux correction check','watts/m2') !NTL_DELETE
+        id_ice_nudge_flux_avg   = register_diag_field(mod_name, 'ice_nudge_flux_avg',        &
+                                        Time, 'nudging heat flux','watts/m2')
+        id_ice_nudge_correction_avg      = register_diag_field(mod_name, 'ice_nudge_correction_avg',      &
+                                           Time, 'nudging heat flux correction','watts/m2')
+        id_ice_nudge_flux_thin_avg       = register_diag_field(mod_name,'ice_nudge_flux_thin_avg',        &
+                                           Time, 'thin_ice_melt nudging heat flux (gm)','watts/m2')
+        id_ice_nudge_correction_thin_avg = register_diag_field(mod_name, 'ice_nudge_correction_thin_avg', &
+                                           Time, 'thin_ice_melt nudging correction (gm)','watts/m2')
+
+    else                                   
+        id_ice_conc = register_diag_field(mod_name, 'ice_conc',    &
+                                     axes(1:2), Time, 'ice_concentration', 'none')
+    endif 
+else
     id_albedo = register_static_field(mod_name, 'albedo',    &
                                  axes(1:2), 'surface albedo', 'none')
-  endif
-endif
-
-if (do_thermodynamic_albedo) then !!!!! thermodynamic ice !!!!! Chung ! sea ice by Ian Eisenman, XZ 02/2018
-  id_h_ice    = register_diag_field(mod_name, 'h_ice'   , axes(1:2), Time, 'sea ice thickness','m')
-  id_a_ice    = register_diag_field(mod_name, 'a_ice'   , axes(1:2), Time, 'sea ice area','fraction of grid box')
-  id_t_ml     = register_diag_field(mod_name, 't_ml'    , axes(1:2), Time, 'mixed layer tempeature','K')
-  id_flux_ice = register_diag_field(mod_name, 'flux_ice', axes(1:2), Time, 'conductive heat flux through sea ice','watts/m2')
-  id_albedo   = register_diag_field(mod_name, 'albedo'  , axes(1:2), Time, 'surface albedo', 'none')
 endif
 
 ocean_qflux = 0.
@@ -515,7 +521,10 @@ ocean_qflux = 0.
 if (load_qflux) then
 
     if (time_varying_qflux) then
-       call interpolator_init( qflux_interp, trim(qflux_file_name)//'.nc', rad_lonb_2d, rad_latb_2d, data_out_of_bounds=(/CONSTANT/) )
+!       call interpolator_init( qflux_interp, trim(qflux_file_name)//'.nc', rad_lonb_2d, rad_latb_2d, data_out_of_bounds=(/CONSTANT/) )
+!       call interpolator_init( qflux_interp, trim(qflux_file_name), rad_lonb_2d, rad_latb_2d, data_out_of_bounds=(/CONSTANT/) )
+       call interpolator_init( qflux_interp, trim(qflux_file_name), rad_lonb_2d, rad_latb_2d, &
+                               data_names=(/trim(qflux_field_name)/), data_out_of_bounds=(/CONSTANT/) ) ! added 04/2026
     else
 
        if(file_exist(trim('INPUT/'//qflux_file_name//'.nc'))) then
@@ -539,6 +548,69 @@ if (load_qflux) then
     endif
 endif
 
+
+h_thermo_ice_in = 999. ! large number stops this doing anything if do_nudge_ice is false 
+! load ice
+if (do_nudge_ice .or. albedo_from_nudge_file) then
+    if (time_varying_nudge_ice .or. albedo_from_nudge_file) then
+!       call interpolator_init( nudge_ice_interp, trim(nudge_ice_file_name)//'.nc', rad_lonb_2d, rad_latb_2d, data_out_of_bounds=(/CONSTANT/) )
+!       call interpolator_init( nudge_ice_interp, trim(nudge_ice_file_name), rad_lonb_2d, rad_latb_2d, data_out_of_bounds=(/CONSTANT/) ) ! Chung
+       call interpolator_init( nudge_ice_interp, trim(nudge_ice_file_name), rad_lonb_2d, rad_latb_2d, &
+                               data_names=(/trim(nudge_ice_field)/), data_out_of_bounds=(/CONSTANT/) ) ! added 04/2026
+    else
+
+       if(file_exist(trim('INPUT/'//nudge_ice_file_name//'.nc'))) then
+         call mpp_get_global_domain(grid_domain, xsize=global_num_lon, ysize=global_num_lat)
+         call field_size(trim('INPUT/'//nudge_ice_file_name//'.nc'), trim(nudge_ice_file_name), siz)
+         if ( siz(1) == global_num_lon .or. siz(2) == global_num_lat ) then
+           call read_data(trim('INPUT/'//nudge_ice_file_name//'.nc'), trim(nudge_ice_file_name), h_thermo_ice_in, grid_domain)
+         else
+           write(ctmp1(1: 4),'(i4)') siz(1)
+           write(ctmp1(9:12),'(i4)') siz(2)
+           write(ctmp2(1: 4),'(i4)') global_num_lon
+           write(ctmp2(9:12),'(i4)') global_num_lat
+           call error_mesg ('get_ice','nudge_ice file contains data on a '// &
+                  ctmp1//' grid, but atmos model grid is '//ctmp2, FATAL)
+         endif
+       else
+         call error_mesg('get_ice','do_nudge_ice="'//trim('True')//'"'// &
+                         ' but '//trim(nudge_ice_file_name)//' does not exist', FATAL)
+       endif
+
+    endif
+endif
+
+albedo_in = 0.0 
+if (do_prescribe_albedo) then  
+  if (time_varying_albedo) then
+!       call interpolator_init( albedo_interp, trim(albedo_file_name)//'.nc', rad_lonb_2d, rad_latb_2d, data_out_of_bounds=(/CONSTANT/) )
+!       call interpolator_init( albedo_interp, trim(albedo_file_name), rad_lonb_2d, rad_latb_2d, data_out_of_bounds=(/CONSTANT/) ) ! Chung
+       call interpolator_init( albedo_interp, trim(albedo_file_name), rad_lonb_2d, rad_latb_2d, &
+                               data_names=(/trim(albedo_field)/), data_out_of_bounds=(/CONSTANT/) ) ! added 04/2026
+    else
+
+       if(file_exist(trim('INPUT/'//albedo_file_name//'.nc'))) then
+         call mpp_get_global_domain(grid_domain, xsize=global_num_lon, ysize=global_num_lat)
+         call field_size(trim('INPUT/'//albedo_file_name//'.nc'), trim(albedo_file_name), siz)
+         if ( siz(1) == global_num_lon .or. siz(2) == global_num_lat ) then
+           call read_data(trim('INPUT/'//albedo_file_name//'.nc'), trim(albedo_file_name), albedo_in, grid_domain)
+         else
+           write(ctmp1(1: 4),'(i4)') siz(1)
+           write(ctmp1(9:12),'(i4)') siz(2)
+           write(ctmp2(1: 4),'(i4)') global_num_lon
+           write(ctmp2(9:12),'(i4)') global_num_lat
+           call error_mesg ('get_albedo','albedo file contains data on a '// &
+                  ctmp1//' grid, but atmos model grid is '//ctmp2, FATAL)
+         endif
+       else
+         call error_mesg('get_albedo','do_prescribe_albedo="'//trim('True')//'"'// &
+                         ' but '//trim(albedo_file_name)//' does not exist', FATAL)
+       endif
+
+    endif
+endif
+
+
 !s Adding MiMA options for qfluxes.
 
 if ( do_qflux .or. do_warmpool) then
@@ -559,78 +631,72 @@ endif
 
 inv_cp_air = 1.0 / CP_AIR
 
-!!!!! Chung !!!!!
-if (do_prescribe_albedo) then ! === default ISCA setting  ===
 !s Prescribe albedo distribution here so that it will be the same in both two_stream_gray later and rrtmg radiation.
 
-albedo(:,:) = albedo_value
+if ((.not. do_thermo_ice) .and. (.not. do_prescribe_albedo)) then ! NTL 01/23 thermodynamic sea ice -- this is set / loaded earlier 
 
-if(trim(land_option) .eq. 'input') then
+    albedo(:,:) = albedo_value
 
-where(land) albedo = land_albedo_prefactor * albedo
+    if(trim(land_option) .eq. 'input') then
 
-endif
+    where(land) albedo = land_albedo_prefactor * albedo
 
-!mj MiMA albedo choices.
-select case (albedo_choice)
-  case (2) ! higher_albedo northward (lat_glacier>0) or southward (lat_glacier <0 ) of lat_glacier
-    do j = 1, size(t_surf,2)
-      lat = deg_lat(js+j-1)
-      ! mj SH or NH only
-      if ( lat_glacier .ge. 0. ) then
-         if ( lat > lat_glacier ) then
+    endif
+
+    !mj MiMA albedo choices.
+    select case (albedo_choice)
+      case (2) ! higher_albedo northward (lat_glacier>0) or southward (lat_glacier <0 ) of lat_glacier
+        do j = 1, size(t_surf,2)
+          lat = deg_lat(js+j-1)
+          ! mj SH or NH only
+          if ( lat_glacier .ge. 0. ) then
+             if ( lat > lat_glacier ) then
+                albedo(:,j) = higher_albedo
+             else
+                albedo(:,j) = albedo_value
+             endif
+          else
+             if ( lat < lat_glacier ) then
+                albedo(:,j) = higher_albedo
+             else
+                albedo(:,j) = albedo_value
+             endif
+          endif
+        enddo
+      case (3) ! higher_albedo poleward of lat_glacier
+        do j = 1, size(t_surf,2)
+          lat = deg_lat(js+j-1)
+          if ( abs(lat) > lat_glacier ) then
             albedo(:,j) = higher_albedo
-         else
+          else
             albedo(:,j) = albedo_value
-         endif
-      else
-         if ( lat < lat_glacier ) then
-            albedo(:,j) = higher_albedo
-         else
-            albedo(:,j) = albedo_value
-         endif
-      endif
-    enddo
-  case (3) ! higher_albedo poleward of lat_glacier
-    do j = 1, size(t_surf,2)
-      lat = deg_lat(js+j-1)
-      if ( abs(lat) > lat_glacier ) then
-        albedo(:,j) = higher_albedo
-      else
-        albedo(:,j) = albedo_value
-      endif
-    enddo
-  case (4) ! exponential increase with albedo_exp
-     do j = 1, size(t_surf,2)
-       lat = abs(deg_lat(js+j-1))
-       albedo(:,j) = albedo_value + (higher_albedo-albedo_value)*(lat/90.)**albedo_exp
-     enddo
-  case (5) ! tanh increase around albedo_cntr with albedo_wdth
-     do j = 1, size(t_surf,2)
-       lat = abs(deg_lat(js+j-1))
-       albedo(:,j) = albedo_value + (higher_albedo-albedo_value)*&
-             0.5*(1+tanh((lat-albedo_cntr)/albedo_wdth))
-     enddo
-!!!  case (101) ! Chung: tanh increase around albedo_cntr with albedo_wdth
-!     do j = 1, size(t_surf,2)
-!       lat = abs(deg_lat(js+j-1))
-!       albedo(:,j) = albedo_value + (higher_albedo-albedo_value)*&
-!             0.5*(1+tanh((abs(lat)-albedo_cntr)/albedo_wdth))
-!     enddo
-!!!!!!
-end select
+          endif
+        enddo
+      case (4) ! exponential increase with albedo_exp
+         do j = 1, size(t_surf,2)
+           lat = abs(deg_lat(js+j-1))
+           albedo(:,j) = albedo_value + (higher_albedo-albedo_value)*(lat/90.)**albedo_exp
+         enddo
+      case (5) ! tanh increase around albedo_cntr with albedo_wdth
+         do j = 1, size(t_surf,2)
+           lat = abs(deg_lat(js+j-1))
+           albedo(:,j) = albedo_value + (higher_albedo-albedo_value)*&
+                 0.5*(1+tanh((lat-albedo_cntr)/albedo_wdth))
+         enddo
+    end select
 
-albedo_initial=albedo
+    albedo_initial=albedo
 
-if (update_albedo_from_ice) then
-    call interpolator_init( ice_interp, trim(ice_file_name)//'.nc', rad_lonb_2d, rad_latb_2d, data_out_of_bounds=(/CONSTANT/) )
-    call read_ice_conc(Time)
-    call albedo_calc(albedo,Time)
-else
-    if ( id_albedo > 0 ) used = send_data ( id_albedo, albedo )
-endif
-
-endif !(do_prescribe_albedo) ! === default ISCA setting  === !!!!! Chung !!!!!
+    if (update_albedo_from_ice) then
+        call interpolator_init( ice_interp, trim(ice_file_name)//'.nc', rad_lonb_2d, rad_latb_2d, data_out_of_bounds=(/CONSTANT/) )
+        call read_ice_conc(Time)
+        call albedo_calc(albedo,Time)
+    else
+        if ( id_albedo > 0 ) used = send_data ( id_albedo, albedo )
+    endif
+else ! NTL 01/23 thermodynamic sea ice 
+    if ( id_albedo > 0 ) used = send_data ( id_albedo, albedo, Time) 
+endif ! if(do_thermo_ice) 
 
 ! Note: do_calc_eff_heat_cap is true by default and control when the surface 
 ! heat capacity is calculated (land and ocean). 
@@ -712,6 +778,12 @@ subroutine mixed_layer (                                               &
      Time_next,                                                        &
      js, je,                                                           &
      t_surf,                                                           &
+     ! NTL 01/23 thermodynamic sea ice
+     h_thermo_ice,                                                     &
+     t_ml,                                                             &
+     const_correct, &
+     nudge_out, &
+     ! end ice addition
      flux_t,                                                           &
      flux_q,                                                           &
      flux_r,                                                           &
@@ -725,26 +797,21 @@ subroutine mixed_layer (                                               &
      drdt_surf,                                                        &
      dhdt_atm,                                                         &
      dedq_atm,                                                         &
-     albedo_out,                                                       &
-     albedo, h_ice, a_ice, t_ml) !!!!! thermodynamic ice !!!!! Chung !! is, ie , flux_u
+     albedo_out) 
 
 ! ---- arguments -----------------------------------------------------------
 type(time_type), intent(in)         :: Time, Time_next
 integer, intent(in)                 :: js, je
 real, intent(in), dimension(:,:)    :: net_surf_sw_down, surf_lw_down
 real, intent(in), dimension(:,:)    :: flux_t, flux_q, flux_r
-real, intent(inout), dimension(:,:) :: t_surf     
-real, intent(inout), dimension(:,:) :: h_ice, a_ice, t_ml !!!!! thermodynamic ice !!!!! Chung
+real, intent(inout), dimension(:,:) :: t_surf
+real, intent(inout), dimension(:,:) :: h_thermo_ice, t_ml, const_correct, nudge_out ! NTL 01/23 thermodynamic sea ice
 real, intent(in), dimension(:,:)    :: dhdt_surf, dedt_surf, dedq_surf, &
                                        drdt_surf, dhdt_atm, dedq_atm
 real, intent(in)                    :: dt
-real, intent(out), dimension(:,:)   :: albedo_out   ,albedo !!!!! Chung add
+real, intent(out), dimension(:,:)   :: albedo_out
 type(surf_diff_type), intent(inout) :: Tri_surf
 logical, dimension(size(land_mask,1),size(land_mask,2)) :: land_ice_mask
-!!!!! thermodynamic ice !!!!! Chung ! for sfc_melt_from_file, sea ice by Ian Eisenman, XZ 2/10/2018
-integer :: i, n, seconds, days
-real    :: days_in_year    = 360 ! how many model days in solar year
-real    :: day = 0.0
 
 !local variables
 
@@ -753,9 +820,6 @@ integer :: j
 if(.not.module_is_initialized) then
   call error_mesg('mixed_layer','mixed_layer module is not initialized',FATAL)
 endif
-
-!!!!! Chung !!!!!
-if (do_prescribe_albedo) then ! === default ISCA setting  ===
 
 if(update_albedo_from_ice) then
     call read_ice_conc(Time_next)
@@ -767,9 +831,9 @@ else
     land_ice_mask=land_mask
 endif
 
-call albedo_calc(albedo_out,Time_next)
-
-endif ! === default ISCA setting  ===  !!!!! Chung !!!!!
+if (.not. do_thermo_ice) then ! NTL 01/23 thermodynamic sea ice
+    call albedo_calc(albedo_out,Time_next)
+endif 
 
 !s Add latent heat flux anomalies before any of the calculations take place
 
@@ -810,7 +874,8 @@ beta_lw = drdt_surf
 
 ! If time-varying qflux then update value
 if(load_qflux.and.time_varying_qflux) then
-         call interpolator( qflux_interp, Time, ocean_qflux, trim(qflux_file_name) )
+!         call interpolator( qflux_interp, Time, ocean_qflux, trim(qflux_file_name) )
+         call interpolator( qflux_interp, Time, ocean_qflux, trim(qflux_field_name) )
 
      if(update_albedo_from_ice) then
           where (land_ice_mask) ocean_qflux=0.
@@ -818,275 +883,126 @@ if(load_qflux.and.time_varying_qflux) then
 
 endif
 
+if((do_nudge_ice.and.time_varying_nudge_ice).or. albedo_from_nudge_file) then 
+!         call interpolator( nudge_ice_interp, Time_next, h_thermo_ice_in, trim(nudge_ice_file_name) )
+         call interpolator( nudge_ice_interp, Time_next, h_thermo_ice_in, trim(nudge_ice_field) ) ! Chung
+endif
+
+if(do_prescribe_albedo.and.time_varying_albedo) then 
+!         call interpolator( albedo_interp, Time, albedo_in, trim(albedo_file_name) ) ! NTL
+         call interpolator( albedo_interp, Time, albedo_in, trim(albedo_field) ) ! Chung
+!         call interpolator( albedo_interp, Time_next, albedo_in, trim(albedo_field) ) ! Chung: Time or Time_next?
+endif
+
+
+
+
+
+
 !
 ! Implement mixed layer surface boundary condition
 !
 corrected_flux = - net_surf_sw_down - surf_lw_down + alpha_t * CP_AIR + alpha_lw - ocean_qflux
 t_surf_dependence = beta_t * CP_AIR + beta_lw
-flux_ice = 0 ! Initialize conductive heat flux through sea ice !!!!! Chung
+
+nudge_flux = 0.            ! accumulate total nudging flux & correction
+nudge_correction = 0.      ! across BOTH the thin_ice_melt and do_nudge_ice blocks
+gm_nudge_thin = 0.
+gm_corr_thin  = 0.
+if (thin_ice_melt) then
+!!! completely melt the final thin ice. If that was not there, there would always remain some small amount of sea ice. Chung
+  nudge_out = 0.0
+  where ((h_thermo_ice .gt. 0) .and. (h_thermo_ice .le. 0.1)) 
+  !nudge_out = h_thermo_ice / (86400./4.) * L_thermo_ice ! Neil use 6 hrs
+  nudge_out = h_thermo_ice / thermo_ice_nudge_timescale * L_thermo_ice 
+  endwhere 
+  corrected_flux = corrected_flux - nudge_out 
+  const_nudge_correction = 0.0 
+  const_correct = 0.0
+  const_nudge_correction = -area_weighted_global_mean(nudge_out)
+  if (.not. (const_nudge_correction .eq. 0.)) then 
+    where (nudge_out .eq. 0.) 
+      const_correct(:,:) = const_nudge_correction 
+    endwhere 
+    const_correct = const_correct * const_nudge_correction / area_weighted_global_mean(const_correct)
+    !const_correct(:,:) = -area_weighted_global_mean(nudge_out) !-area_weighted_global_mean(nudge_flux * L_thermo_ice/dt) 
+    corrected_flux = corrected_flux - const_correct
+  endif 
+
+  nudge_flux       = nudge_flux       + nudge_out
+  nudge_correction = nudge_correction + const_correct
+  gm_nudge_thin    = area_weighted_global_mean(nudge_out)
+  gm_corr_thin     = area_weighted_global_mean(const_correct)
+endif
+
+
+
+
+nudge_out = 0.0
+if (do_nudge_ice) then 
+!  where ((h_thermo_ice .gt. 0.1) .and. (h_thermo_ice_in .le. 0)) 
+!    nudge_out = h_thermo_ice / thermo_ice_nudge_timescale * L_thermo_ice 
+!  endwhere 
+!  corrected_flux = corrected_flux - nudge_out 
+!!!!! Chung 05/2025
+  where ((h_thermo_ice .gt. 0.0) .or. (h_thermo_ice_in .gt. 0.0)) ! don't calc. when both are 0
+    nudge_out = - ( h_thermo_ice_in - h_thermo_ice) / thermo_ice_nudge_timescale * L_thermo_ice ! I put a minus here
+  end where
+  corrected_flux = corrected_flux - nudge_out  !? should be +, but now I just put a minus onto nudge_out
+endif 
+  
+
+
+! if (prescribe_nh_albedo_only) then 
+!   where (rad_lat_2d .gt. 0) 
+
+const_nudge_correction = 0.0 
+const_correct = 0.0
+if (do_nudging_correction) then 
+  const_nudge_correction = -area_weighted_global_mean(nudge_out)
+  if (.not. (const_nudge_correction .eq. 0.)) then 
+    if (correct_nh_only) then 
+      where ((nudge_out .eq. 0.) .and. (rad_lat_2d .gt. 0))
+        const_correct(:,:) = const_nudge_correction 
+      endwhere 
+    else 
+      where (nudge_out .eq. 0.) 
+        const_correct(:,:) = const_nudge_correction 
+      endwhere 
+    endif 
+    const_correct = const_correct * const_nudge_correction / area_weighted_global_mean(const_correct)
+    !const_correct(:,:) = -area_weighted_global_mean(nudge_out) !-area_weighted_global_mean(nudge_flux * L_thermo_ice/dt) 
+    corrected_flux = corrected_flux - const_correct !? keep
+  endif 
+endif 
 
 if (evaporation) then
   corrected_flux = corrected_flux + alpha_q * HLV
   t_surf_dependence = t_surf_dependence + beta_q * HLV
 endif
 
-!!!!! thermodynamic ice !!!!! Chung
-
-if (do_thermodynamic_albedo .and. .not. do_thickness_lock ) then ! == Chung add
-
-  ! for calculation of ice sfc temperature, sea ice by Ian Eisenman, XZ 02/2018
-  dFdt_surf = dhdt_surf + drdt_surf + HLV * (dedt_surf) ! d(corrected_flux)/d(T_surf)
-
-  ! Sea ice by Ian Eisenman, XZ 02/2018
-  ! === (3) surface temperature increment is calculated with
-  ! explicit forward time step using flux corrected for implicit atm;
-  ! next, (4) surface state is updated  ===
-
-  ! ======================================================================
-  !
-  !          Ocean mixed layer and sea ice model equations
-  !
-  ! ======================================================================
-  !
-  ! Mixed layer temperature is evolved is t_ml, and sea ice thickness is
-  ! h_ice. Atmosphere cares about surface temparature (t_surf). Where
-  ! h_ice=0, t_surf=t_ml, but where h_ice>0, t_surf=t_ice which is the
-  ! ice surface temperature (assumed to be in steady-state: "zero layer
-  ! model"). So h_ice, t_ml, and t_surf are all saved at each time step
-  ! (t_ice does not need to be saved).
-  !
-  ! This model is equivalent to the Semtner (1976) "zero-layer model",
-  ! with several differences (no snow, ice latent heat is same at base
-  ! as surface, ice surface temperature calculated by including sensible
-  ! and latent heat derivatives in dF/dT_surf, inclusion of frazil
-  ! growth).
-
-  if ( sea_ice_in_mixed_layer .and. .not. ice_as_albedo_only ) then ! === use sea ice model ===
-
-    ! calculate values of delta_h_ice, delta_t_ml, and delta_t_ice
-
-    where ( h_ice .le. 0 ) ! = ice-free = [ should be equivalent to use .eq. instead of .le. ]
-      delta_t_ml = - ( corrected_flux + ocean_qflux) * dt/(depth*RHO_CP)
-      delta_h_ice = 0
-    elsewhere ! = ice-covered = ( h>0 )
-      delta_t_ml = - ( ice_basal_flux_const * ( t_ml - t_ice_base ) + ocean_qflux) * dt/(depth*RHO_CP)
-      delta_h_ice = ( corrected_flux - ice_basal_flux_const * ( t_ml - t_ice_base) ) * dt/L_ice
-    endwhere
-    where ( t_ml + delta_t_ml .lt. t_surf_freeze ) ! = frazil growth =
-      delta_h_ice = delta_h_ice - ( t_ml + delta_t_ml - t_surf_freeze ) *(depth*RHO_CP)/L_ice
-      delta_t_ml = t_surf_freeze - t_ml
-    endwhere
-    where ( ( h_ice .gt. 0 ) .and. ( h_ice + delta_h_ice .le. 0 ) ) ! = complete ablation =
-      delta_t_ml = delta_t_ml - ( h_ice + delta_h_ice ) * L_ice/(depth*RHO_CP)
-      delta_h_ice = - h_ice
-    endwhere
-    ! = update surface temperature =
-    if ( sfc_melt_from_file ) then ! sfc melt from seasonally varying sfc temp specified from file
-      !
-      ! linearly interpolate from input file time to model time at each location
-      ! interp1( ( (1:num_input_times)-0.5 )*days_in_year/num_input_times,
-      ! albedo(x,y,:), day )
-      ! = interp1( 1:num_input_times, albedo(x,y,:),
-      ! day*num_input_times/days_in_year+0.5 )
-      ! find model time
-      ! call get_time(Time,seconds,days)
-      ! day = days + seconds/86400
-      ! ! make sure day is between 0 and days_in_year=360
-      ! do while (day .lt. 0)
-      !   day = day + days_in_year
-      ! end do
-      ! do while (day .ge. days_in_year)
-      !   day = day - days_in_year
-      ! end do
-      ! ! find index of nearest input time below
-      ! n=floor(day*num_input_times/days_in_year+1.5)
-      ! do i = 1, size(input_t_sfc,1)
-      !   do j = 1, size(input_t_sfc,2)
-      !     t_surf_for_melt(i,j)=input_t_sfc(i,j,n) +
-      !     (input_t_sfc(i,j,n+1)-input_t_sfc(i,j,n)) * &
-      !        ( (day*num_input_times/days_in_year+1.5)-n )
-      !   enddo
-      ! enddo
-      ! compute surface melt
-      where ( h_ice + delta_h_ice .gt. 0 ) ! surface is ice-covered
-        ! calculate increment in steady-state ice surface temperature
-        flux_ice = k_ice / (h_ice + delta_h_ice) * ( t_ice_base - t_surf )
-        delta_t_ice = ( - corrected_flux + flux_ice ) &
-                      / ( k_ice / (h_ice + delta_h_ice) + dFdt_surf )
-        ! in grid boxes with ice, wherever input t_surf=t_fr, make t_surf=t_fr;
-        ! otherwise, let t_surf be whatever it wants (even t_surf>t_fr)
-        ! where ( t_surf_for_melt .ge. TFREEZE ) ! surface ablation
-        !   delta_t_ice = TFREEZE - t_surf
-        ! endwhere
-        ! surface is ice-covered, so update t_surf as ice surface temperature
-        t_surf = t_surf + delta_t_ice
-      elsewhere ! ice-free, so update t_surf as mixed layer temperature
-        t_surf = t_ml + delta_t_ml
-      endwhere
-      !
-    else ! no file specifying sfc melt (default)
-      ! compute surface melt
-      where ( h_ice + delta_h_ice .gt. 0 ) ! surface is ice-covered
-        ! calculate increment in steady-state ice surface temperature
-        flux_ice = k_ice / (h_ice + delta_h_ice) * ( t_ice_base - t_surf )
-        delta_t_ice = ( - corrected_flux + flux_ice ) &
-                      / ( k_ice / (h_ice + delta_h_ice) + dFdt_surf )
-        where ( t_surf + delta_t_ice .gt. t_surf_freeze ) ! surface ablation
-          delta_t_ice = t_surf_freeze - t_surf
-        endwhere
-        ! surface is ice-covered, so update t_surf as ice surface temperature
-        t_surf = t_surf + delta_t_ice
-      elsewhere ! ice-free, so update t_surf as mixed layer temperature
-        t_surf = t_ml + delta_t_ml
-      endwhere
-    endif
-
-  else ! === do not use sea ice model: just evolve mixed layer with explicit step===
-    ! where ( land_mask .eq. 0 ) ! ocean
-    !   delta_t_ml = - ( corrected_flux + ocean_qflux) * dt/(depth*RHO_CP)
-    ! elsewhere ! land
-    !   delta_t_ml = - ( corrected_flux + ocean_qflux) * dt/(depth_land*RHO_CP)
-    ! endwhere
-    delta_t_ml = - ( corrected_flux + ocean_qflux) * dt/(depth*RHO_CP)
-    delta_h_ice = 0 ! do not evolve sea ice (no ice model)
-    ! t_surf and t_ml are equal (they differ only when mixed layer is ice-covered)
-    t_surf = t_ml + delta_t_ml
-  endif
-
-  ! = update state =
-  t_ml = t_ml + delta_t_ml
-  h_ice = h_ice + delta_h_ice
-
-
-
-
-!!!!!!!!!!!!! Chung add 2022/10/15
-  if (do_fraction_lock) then
-
-    ! linearly interpolate from input file time to model time at each location
-    ! find model time
-    call get_time(Time,seconds,days)
-!    day = days + seconds/86400
-    day = real(days) + real(seconds)/86400   !!!!! It is an integer (by Chung 11/02/2021)
-    ! make sure day is between 0 and days_in_year=360
-    do while (day .lt. 0)
-      day = day + days_in_year
-    end do
-    do while (day .ge. days_in_year)
-      day = day - days_in_year
-    end do
-    ! find index of nearest input time below
-    n=floor(day*num_input_times_h/days_in_year+1.5) ! integer:num_input_times_h=72
-    do i = 1, size(input_a_ice,1)
-      do j = 1, size(input_a_ice,2)
-        a_ice(i,j)=input_a_ice(i,j,n)+(input_a_ice(i,j,n+1)-input_a_ice(i,j,n))*((day*num_input_times_h/days_in_year+1.5)-n)
-      enddo
-    enddo
-  else !!!
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-  where ( h_ice .gt. 0 ) !!!
-    a_ice = 1            !!!
-  elsewhere              !!! original code from XZ
-    a_ice = 0            !!!
-  endwhere               !!!
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-  endif !!!
-!!!!!!!!!!!!! Chung add 2022/10/15
-
-
-
-
-  !if ( sea_ice_in_mixed_layer .and. ice_as_albedo_only ) then ! === model with !only albedo changing when T < Tfr ===
-  if ( ice_as_albedo_only ) then ! === model with only albedo changing when T < Tfr ===
-    ! a_ice is passed to radiation module for albedo. just set a_ice=1 where   ! T<Tfr.
-    where ( t_ml .le. t_surf_freeze)
-      a_ice = 1
-    elsewhere
-      a_ice = 0
-    endwhere
-  endif
-
-  ! ======================================================================
-
-  ! === (5) save increments in T and Q for lowest atm layer ===
-
-  !Tri_surf%delta_t = fn_t
-  !Tri_surf%delta_q = fn_q
-
-  !!!!! Chung add 05/2021 !!!!!
-  albedo(:,:) = (1-a_ice(:,:))*thermodynamic_albedo_ocn + a_ice(:,:)*thermodynamic_albedo_ice
-
-endif ! == thermodynamic ice, Chung add 05/2021
-
-!!!!! Chung add 05/2021
-if ( do_thickness_lock .and. file_exist(trim(ice_thickness_file)) ) then ! fix ice thickness
-
-  ! linearly interpolate from input file time to model time at each location
-  ! find model time
-  call get_time(Time,seconds,days)
-!  day = days + seconds/86400
-  day = real(days) + real(seconds)/86400   !!!!! It is an integer (by Chung 11/02/2021)
-
-  ! make sure day is between 0 and days_in_year=360
-  do while (day .lt. 0)
-    day = day + days_in_year
-  end do
-  do while (day .ge. days_in_year)
-    day = day - days_in_year
-  end do
-  ! find index of nearest input time below
-  n=floor(day*num_input_times_h/days_in_year+1.5) ! integer: num_input_times_h=72
-!  n=floor(day*num_input_times_h/days_in_year+1.4) !!!!! TEST 10/28/2021 Chung
-  do i = 1, size(input_h_ice,1)
-    do j = 1, size(input_h_ice,2)
-      h_ice(i,j)=input_h_ice(i,j,n)+(input_h_ice(i,j,n+1)-input_h_ice(i,j,n))*((day*num_input_times_h/days_in_year+1.5)-n)
-!!!!! TEST 10/28/2021 Chung
-!      h_ice(i,j)=input_h_ice(i,j,n)+(input_h_ice(i,j,n+1)-input_h_ice(i,j,n))*((day*num_input_times_h/days_in_year+1.4)-n)
-    enddo
-  enddo
-
-  if ( do_fraction_lock .and. file_exist(trim(ice_fraction_file)) ) then ! fix ice fraction
-    n=floor(day*num_input_times_h/days_in_year+1.5)
-    do i = 1, size(input_a_ice,1)
-      do j = 1, size(input_a_ice,2)
-        a_ice(i,j)=input_a_ice(i,j,n)+(input_a_ice(i,j,n+1)-input_a_ice(i,j,n))*((day*num_input_times_h/days_in_year+1.5)-n)
-      enddo
-    enddo
-  else
-    where ( h_ice .gt. 0 )
-!    where ( h_ice .gt. 0.02 ) !!! Chung 10/2021 changing ice thickness threshold to avoid precision problem
-      a_ice = 1
-    elsewhere
-      a_ice = 0
-    endwhere
-  endif
-
-  albedo(:,:) = (1-a_ice(:,:))*thermodynamic_albedo_ocn +a_ice(:,:)*thermodynamic_albedo_ice
-
-endif
-
-
-
-!if ( .not.(do_thickness_lock) .and. do_fraction_lock .and. file_exist(trim(ice_fraction_file)) ) then ! fix ice fraction !!!!! Chung 2022/09/26
-!  n=floor(day*num_input_times_h/days_in_year+1.5)
-!  do i = 1, size(input_a_ice,1)
-!    do j = 1, size(input_a_ice,2)
-!      a_ice(i,j)=input_a_ice(i,j,n)+(input_a_ice(i,j,n+1)-input_a_ice(i,j,n))*((day*num_input_times_h/days_in_year+1.5)-n)
-!    enddo
-!  enddo
-!  albedo(:,:) = (1-a_ice(:,:))*thermodynamic_albedo_ocn+a_ice(:,:)*thermodynamic_albedo_ice
-!endif
-!!!!! end of Chung's addition
-
-
-
+if (do_thermo_ice) then 
+    ! NTL 01/23 thermodynamic sea ice
+    corrected_flux_noq = corrected_flux + ocean_qflux 
+    flux_thermo_ice = 0 ! Initialize conductive heat flux through sea ice
+!    nudge_flux = 0. ! Initialize nudging flux
+!    nudge_correction = 0. ! Initializing nudging correction
+    ! add main do_nudge_ice contribution to the totals
+    nudge_flux       = nudge_flux       + nudge_out     !
+    nudge_correction = nudge_correction + const_correct !
+    const_nudge_correction = 0.
+    ! for calculation of ice sfc temperature
+    dFdt_surf = dhdt_surf + drdt_surf + HLV * (dedt_surf) ! d(corrected_flux)/d(T_surf)
+    delta_t_surf_correct = 0. !NTL_DELETE
+    delta_t_surf_nocorrect = 0. !NTL_DELETE
+endif 
 
 !s Surface heat_capacity calculation based on that in MiMA by mj
 
 if(do_sc_sst) then !mj sst read from input file
      ! read at the new time, as that is what we are stepping to
 !     call interpolator( sst_interp, Time_next, sst_new, trim(sst_file) )
-     call interpolator( sst_interp, Time_next, sst_new, trim(sst_field_Chung) ) !! Chung 09/2021
+     call interpolator( sst_interp, Time_next, sst_new, trim(sst_field) ) ! Chung
 
      if(specify_sst_over_ocean_only) then
          where (.not.land_ice_mask) delta_t_surf = sst_new - t_surf
@@ -1123,33 +1039,291 @@ if (do_ape_sst) then
 endif
 
 
-if (do_calc_eff_heat_cap) then
-  !s use the land_sea_heat_capacity calculated in mixed_layer_init
+if (.not. do_thermo_ice) then ! NTL 01/23 thermodynamic sea ice switch 
 
-    ! Now update the mixed layer surface temperature using an implicit step
-    !
-    eff_heat_capacity = land_sea_heat_capacity + t_surf_dependence * dt !s need to investigate how this works
+    if (do_calc_eff_heat_cap) then
+      !s use the land_sea_heat_capacity calculated in mixed_layer_init
 
-    if (any(eff_heat_capacity .eq. 0.0))  then
-      write(*,*) 'mixed_layer: error', eff_heat_capacity
-      call error_mesg('mixed_layer', 'Avoiding division by zero',fatal)
-    end if
+        ! Now update the mixed layer surface temperature using an implicit step
+        !
+        if (do_explicit) then ! NTL 01/23 thermodynamic sea ice -- add explicit option for consistency with thermo ice 
+            eff_heat_capacity = land_sea_heat_capacity
+        else
+            eff_heat_capacity = land_sea_heat_capacity + t_surf_dependence * dt !s need to investigate how this works
+        endif
 
-    if(do_sc_sst.and.specify_sst_over_ocean_only) then
-        where (land_ice_mask) delta_t_surf = - corrected_flux  * dt / eff_heat_capacity
-        where (land_ice_mask) t_surf = t_surf + delta_t_surf             
-    else
-        delta_t_surf = - corrected_flux  * dt / eff_heat_capacity
-        t_surf = t_surf + delta_t_surf
-    endif
+        if (any(eff_heat_capacity .eq. 0.0))  then
+          write(*,*) 'mixed_layer: error', eff_heat_capacity
+          call error_mesg('mixed_layer', 'Avoiding division by zero',fatal)
+        end if
 
-endif !s end of if(do_sc_sst).
+        if(do_sc_sst.and.specify_sst_over_ocean_only) then
+            where (land_ice_mask) delta_t_surf = - corrected_flux  * dt / eff_heat_capacity
+            where (land_ice_mask) t_surf = t_surf + delta_t_surf             
+        else
+            delta_t_surf = - corrected_flux  * dt / eff_heat_capacity
+            t_surf = t_surf + delta_t_surf
+        endif
+
+    endif !s end of if(do_sc_sst).
+    
+else if (do_thermo_ice) then 
+    where (land_ice_mask) ! name misleading, for thermo sea ice, land_ice_mask is just land mask 
+        delta_t_ml = - corrected_flux * dt / land_sea_heat_capacity
+        delta_h_thermo_ice  = 0
+        ! t_surf and t_ml are equal (they differ only when mixed layer is ice-covered)
+        t_surf = t_ml + delta_t_ml
+        ! = update state =
+        t_ml = t_ml + delta_t_ml
+        h_thermo_ice = h_thermo_ice + delta_h_thermo_ice
+        !albedo_out(:,:) = albedo_value * land_albedo_prefactor
+    elsewhere 
+    
+        ! NTL 01/23 thermodynamic sea ice
+        ! COPIED FROM Sea ice by Ian Eisenman, XZ 02/2018
+        ! === (3) surface temperature increment is calculated with
+        ! explicit forward time step using flux corrected for implicit atm;
+        ! next, (4) surface state is updated  ===
+
+        ! ======================================================================
+        !
+        !          Ocean mixed layer and sea ice model equations
+        !
+        ! ======================================================================
+        !
+        ! Mixed layer temperature is evolved is t_ml, and sea ice thickness is
+        ! h_ice. Atmosphere cares about surface temparature (t_surf). Where
+        ! h_ice=0, t_surf=t_ml, but where h_ice>0, t_surf=t_ice which is the
+        ! ice surface temperature (assumed to be in steady-state: "zero layer
+        ! model"). So h_ice, t_ml, and t_surf are all saved at each time step
+        ! (t_ice does not need to be saved).
+        !
+        ! This model is equivalent to the Semtner (1976) "zero-layer model",
+        ! with several differences (no snow, ice latent heat is same at base
+        ! as surface, ice surface temperature calculated by including sensible
+        ! and latent heat derivatives in dF/dT_surf, inclusion of frazil
+        ! growth).
+
+      ! calculate values of delta_h_ice, delta_t_ml, and delta_t_ice
+         
+         
+         
+         
+         where ( h_thermo_ice .le. 0 ) ! = ice-free = [ should be equivalent to use .eq. instead of .le. ]
+           delta_t_ml = - ( corrected_flux_noq - ocean_qflux) * dt / land_sea_heat_capacity
+           delta_h_thermo_ice = 0
+         elsewhere ! = ice-covered = ( h>0 )
+           delta_t_ml = - ( thermo_ice_basal_flux_const * ( t_ml - t_thermo_ice_base ) - ocean_qflux ) * dt / land_sea_heat_capacity
+           delta_h_thermo_ice = ( corrected_flux_noq - thermo_ice_basal_flux_const * ( t_ml - t_thermo_ice_base ) ) * dt / L_thermo_ice
+           !where (h_thermo_ice_in .le. 0 ) ! by default h_thermo_ice_in is zero and this doesn't do anything 
+           !  nudge_flux = - h_thermo_ice_in / thermo_ice_nudge_timescale * dt
+           !  delta_h_thermo_ice = delta_h_thermo_ice + nudge_flux 
+           !endwhere 
+         endwhere
+         
+         where ( t_ml + delta_t_ml .lt. t_surf_freeze ) ! = frazil growth =
+           delta_h_thermo_ice = delta_h_thermo_ice - ( t_ml + delta_t_ml - t_surf_freeze ) * (land_sea_heat_capacity)/L_thermo_ice
+           delta_t_ml = t_surf_freeze - t_ml
+         endwhere
+         
+         where ( ( h_thermo_ice .gt. 0 ) .and. ( h_thermo_ice + delta_h_thermo_ice .le. 0 ) ) ! = complete ablation =
+           delta_t_ml = delta_t_ml - ( h_thermo_ice + delta_h_thermo_ice ) * L_thermo_ice/land_sea_heat_capacity
+           delta_h_thermo_ice = - h_thermo_ice
+
+        !  elsewhere ( ( h_thermo_ice .gt. 0 ) .and. ( h_thermo_ice + delta_h_thermo_ice - h_thermo_ice / thermo_ice_nudge_timescale * dt .le. 0 ) .and. (h_thermo_ice_in .le. 0 )) ! by default h_thermo_ice_in is 999 and this doesn't do anything 
+        !    nudge_flux = (h_thermo_ice + delta_h_thermo_ice) 
+        !    ! no need to update delta_t_ml as dT_ml = dT_ml - (h + dh + n_f), but this = dT_ml 
+        !    delta_h_thermo_ice = - h_thermo_ice
+        !  elsewhere ( (h_thermo_ice .gt. 0) .and. ( h_thermo_ice + delta_h_thermo_ice - h_thermo_ice / thermo_ice_nudge_timescale * dt .gt. 0 ) .and. (h_thermo_ice_in .le. 0 ))  ! by default h_thermo_ice_in is 999 and this doesn't do anything 
+        !    nudge_flux = h_thermo_ice / thermo_ice_nudge_timescale * dt
+        !    delta_h_thermo_ice = delta_h_thermo_ice - nudge_flux 
+
+         endwhere
+         
+         ! = update surface temperature =
+         ! compute surface melt
+         where ( h_thermo_ice + delta_h_thermo_ice .gt. 0 ) ! surface is ice-covered
+           ! calculate increment in steady-state ice surface temperature
+           flux_thermo_ice = k_thermo_ice / (h_thermo_ice + delta_h_thermo_ice) * ( t_thermo_ice_base - t_surf )
+           delta_t_thermo_ice = ( - corrected_flux_noq + flux_thermo_ice ) &
+                         / ( k_thermo_ice / (h_thermo_ice + delta_h_thermo_ice) + dFdt_surf )
+           where ( t_surf + delta_t_thermo_ice .gt. t_surf_freeze ) ! surface ablation
+             delta_t_thermo_ice = t_surf_freeze - t_surf
+           endwhere
+           ! surface is ice-covered, so update t_surf as ice surface temperature
+           delta_t_surf = delta_t_thermo_ice
+           t_surf = t_surf + delta_t_thermo_ice
+         elsewhere ! ice-free, so update t_surf as mixed layer temperature
+         delta_t_surf = delta_t_ml
+           t_surf = t_ml + delta_t_ml
+         endwhere
+         
+   
+   
+
+        ! = update state =
+        t_ml = t_ml + delta_t_ml
+        h_thermo_ice = h_thermo_ice + delta_h_thermo_ice
+        
+       
+    endwhere 
+    
+    ! delta_t_surf_nocorrect = delta_t_surf !NTL_DELETE
+    
+    ! ! do nudging correction to ice free area
+    ! if (do_nudging_correction) then 
+    !   if(.not. diff_correction) then 
+    !     const_nudge_correction = -area_weighted_global_mean(nudge_flux * L_thermo_ice/land_sea_heat_capacity) 
+        
+    !     if (.not. (const_nudge_correction .eq. 0.)) then 
+    !         where ( h_thermo_ice .le. 0. )
+    !           nudge_correction = const_nudge_correction
+    !         endwhere 
+    
+    !         nudge_correction = nudge_correction * const_nudge_correction / area_weighted_global_mean(nudge_correction)
+    
+    !         where ( h_thermo_ice .le. 0. )
+    !           delta_t_surf = delta_t_surf + nudge_correction 
+    !           t_surf = t_surf + nudge_correction
+    !           delta_t_ml = delta_t_ml + nudge_correction !NTL_NEWCODE
+    !           t_ml = t_ml + nudge_correction !NTL_NEWCODE
+    !         endwhere 
+    !     endif       
+    !   else if (diff_correction) then 
+    
+    ! ! do nudging correction to all locs where there is no nudging 
+    ! !if (do_nudging_correction) then 
+    !     const_nudge_correction = -area_weighted_global_mean(nudge_flux * L_thermo_ice/land_sea_heat_capacity) 
+        
+    !     if (.not. (const_nudge_correction .eq. 0.)) then 
+    !         where ( nudge_flux .eq. 0. )
+    !           nudge_correction = const_nudge_correction
+    !         endwhere 
+
+    !         nudge_correction = nudge_correction * const_nudge_correction / area_weighted_global_mean(nudge_correction)
+            
+    !         where ( nudge_flux .eq. 0. )
+    !             where ( h_thermo_ice .le. 0. )
+    !               delta_t_surf = delta_t_surf + nudge_correction 
+    !               t_surf = t_surf + nudge_correction
+    !               delta_t_ml = delta_t_ml + nudge_correction !NTL_NEWCODE
+    !               t_ml = t_ml + nudge_correction !NTL_NEWCODE
+    !             elsewhere (h_thermo_ice .gt. 0.)
+    !               h_thermo_ice = h_thermo_ice - delta_h_thermo_ice
+    !               t_surf = t_surf - delta_t_thermo_ice
+    !               delta_h_thermo_ice = delta_h_thermo_ice - nudge_correction*depth*RHO_CP/L_thermo_ice 
+    !               flux_thermo_ice = k_thermo_ice / (h_thermo_ice + delta_h_thermo_ice) * ( t_thermo_ice_base - t_surf )
+    !               delta_t_thermo_ice = ( - corrected_flux_noq + flux_thermo_ice ) &
+    !                             / ( k_thermo_ice / (h_thermo_ice + delta_h_thermo_ice) + dFdt_surf )
+    !               where ( t_surf + delta_t_thermo_ice .gt. t_surf_freeze ) ! surface ablation
+    !                 delta_t_thermo_ice = t_surf_freeze - t_surf
+    !               endwhere
+    !               ! surface is ice-covered, so update t_surf as ice surface temperature
+    !               delta_t_surf = delta_t_thermo_ice
+    !               t_surf = t_surf + delta_t_thermo_ice
+    !               h_thermo_ice = h_thermo_ice + delta_h_thermo_ice
+    !             endwhere 
+    !         endwhere 
+    !     endif
+    !   endif
+    ! endif 
+    ! ! end of nudging correction 
+
+            !  elsewhere ( ( h_thermo_ice .gt. 0 ) .and. ( h_thermo_ice + delta_h_thermo_ice - h_thermo_ice / thermo_ice_nudge_timescale * dt .le. 0 ) .and. (h_thermo_ice_in .le. 0 )) ! by default h_thermo_ice_in is 999 and this doesn't do anything 
+        !    nudge_flux = (h_thermo_ice + delta_h_thermo_ice) 
+        !    ! no need to update delta_t_ml as dT_ml = dT_ml - (h + dh + n_f), but this = dT_ml 
+        !    delta_h_thermo_ice = - h_thermo_ice
+        !  elsewhere ( (h_thermo_ice .gt. 0) .and. ( h_thermo_ice + delta_h_thermo_ice - h_thermo_ice / thermo_ice_nudge_timescale * dt .gt. 0 ) .and. (h_thermo_ice_in .le. 0 ))  ! by default h_thermo_ice_in is 999 and this doesn't do anything 
+        !    nudge_flux = h_thermo_ice / thermo_ice_nudge_timescale * dt
+        !    delta_h_thermo_ice = delta_h_thermo_ice - nudge_flux 
+
+
+
+    ! if (do_nudge_ice) then 
+    !   where ((h_thermo_ice .gt. 0) .and. (h_thermo_ice_in .le. 0)) 
+    !     nudge_out = h_thermo_ice / thermo_ice_nudge_timescale * L_thermo_ice 
+    !   elsewhere 
+    !     nudge_out = 0.0
+    !   endwhere 
+    ! endif 
+      
+
+    ! if (do_nudging_correction) then 
+    !   const_nudge_correction = -area_weighted_global_mean(nudge_out)
+    !   where (nudge_out .eq. 0.) 
+    !    const_correct(:,:) = const_nudge_correction 
+    !   elsewhere 
+    !    const_correct(:,:) = 0.0
+    !   endwhere 
+    !   const_correct = const_correct * const_nudge_correction / area_weighted_global_mean(const_correct)
+    !   !const_correct(:,:) = -area_weighted_global_mean(nudge_out) !-area_weighted_global_mean(nudge_flux * L_thermo_ice/dt) 
+    ! else 
+    !   const_correct(:,:) = 0.0 
+    ! endif 
+
+    
+    !delta_t_surf_correct = delta_t_surf - delta_t_surf_nocorrect !NTL_DELETE 
+    
+    
+    ! compute albedo     
+    if (do_var_thermo_ice_albedo) then 
+        where (land_ice_mask)
+            albedo_out(:,:) = albedo_value * land_albedo_prefactor
+        elsewhere 
+            where ( h_thermo_ice .gt. 0.1 ) ! default:0.1 (NTL)
+                albedo_out(:,:) = albedo_value + (thermo_ice_albedo - albedo_value) * tanh((h_thermo_ice-0.1)/1.) ! default:0.1 (NTL)
+            elsewhere 
+                albedo_out(:,:) = albedo_value 
+            endwhere
+        endwhere   
+    else 
+        where (land_ice_mask)
+            albedo_out(:,:) = albedo_value * land_albedo_prefactor
+        elsewhere 
+            where ( h_thermo_ice .gt. 0.1 ) ! default:0.1 (NTL)
+                albedo_out(:,:) = thermo_ice_albedo
+            elsewhere 
+                albedo_out(:,:) = albedo_value 
+            endwhere
+        endwhere   
+    endif 
+
+
+    if (do_prescribe_albedo) then 
+      if (prescribe_nh_albedo_only) then 
+        where (rad_lat_2d .gt. 0) 
+          albedo_out(:,:) = albedo_in(:,:)    
+        endwhere 
+      else 
+        albedo_out(:,:) = albedo_in(:,:)
+      endif 
+    endif 
+    
+    if ( id_albedo > 0 ) used = send_data ( id_albedo, albedo_out, Time_next ) 
+endif 
+  
+if ((do_prescribe_albedo).and.(.not.do_thermo_ice)) then 
+
+    albedo_out(:,:) = albedo_in(:,:)
+    if ( id_albedo > 0 ) used = send_data ( id_albedo, albedo_out, Time_next ) 
+endif ! if (do_thermo_ice)
+
+if (albedo_from_nudge_file) then 
+  where ((h_thermo_ice .gt. 0) .and. (h_thermo_ice_in .le. 0)) 
+    albedo_out(:,:) = albedo_value
+  endwhere 
+endif 
 
 !
 ! Finally calculate the increments for the lowest atmospheric layer
 !
-Tri_surf%delta_t = fn_t + en_t * delta_t_surf
-if (evaporation) Tri_surf%delta_tr(:,:,nhum) = fn_q + en_q * delta_t_surf
+if (do_explicit) then ! NTL 01/23 thermodynamic sea ice uses explicit step 
+    Tri_surf%delta_t = fn_t 
+    if (evaporation) Tri_surf%delta_tr(:,:,nhum) = fn_q 
+else 
+    Tri_surf%delta_t = fn_t + en_t * delta_t_surf
+    if (evaporation) Tri_surf%delta_tr(:,:,nhum) = fn_q + en_q * delta_t_surf
+endif 
 
 !
 ! Note:
@@ -1161,14 +1335,24 @@ if(id_flux_lhe > 0) used = send_data(id_flux_lhe, HLV * flux_q_total, Time_next)
 if(id_flux_oceanq > 0)   used = send_data(id_flux_oceanq, ocean_qflux, Time_next)
 
 if(id_delta_t_surf > 0)   used = send_data(id_delta_t_surf, delta_t_surf, Time_next)
+! NTL 01/23 thermodynamic sea ice
+if(id_h_thermo_ice > 0) used = send_data(id_h_thermo_ice, h_thermo_ice, Time_next)
+if(id_t_ml > 0) used = send_data(id_t_ml, t_ml, Time_next)
+if(id_flux_thermo_ice > 0) used = send_data(id_flux_thermo_ice, flux_thermo_ice, Time_next)
 
-!!!!! thermodynamic ice !!!!! Chung
-! Sea ice by Ian Eisenman, XZ 2/10/2018
-if(id_h_ice > 0) used = send_data(id_h_ice, h_ice, Time)
-if(id_a_ice > 0) used = send_data(id_a_ice, a_ice, Time)
-if(id_t_ml > 0) used = send_data(id_t_ml, t_ml, Time)
-if(id_flux_ice > 0) used = send_data(id_flux_ice, flux_ice, Time)
-if(id_albedo > 0) used = send_data(id_albedo, albedo, Time)
+!if(id_ice_nudge_flux > 0) used = send_data(id_ice_nudge_flux, L_thermo_ice * nudge_flux / dt, Time_next)
+!if(id_ice_nudge_correction > 0) used = send_data(id_ice_nudge_correction, land_sea_heat_capacity * nudge_correction / dt, Time_next)
+!if(id_ice_nudge_correction_chk > 0) used = send_data(id_ice_nudge_correction_chk, land_sea_heat_capacity * delta_t_surf_correct / dt, Time_next) ! NTL_DELETE
+!if(id_ice_nudge_flux_avg > 0) used = send_data(id_ice_nudge_flux_avg, area_weighted_global_mean(L_thermo_ice * nudge_flux / dt), Time_next)
+!if(id_ice_nudge_correction_avg > 0) used = send_data(id_ice_nudge_correction_avg, area_weighted_global_mean(land_sea_heat_capacity * nudge_correction / dt), Time_next)
+!!! Chung 05/2026
+if(id_ice_nudge_flux > 0)           used = send_data(id_ice_nudge_flux       , nudge_flux                            , Time_next)
+if(id_ice_nudge_correction > 0)     used = send_data(id_ice_nudge_correction , nudge_correction                      , Time_next)
+if(id_ice_nudge_flux_avg > 0)       used = send_data(id_ice_nudge_flux_avg   , area_weighted_global_mean(nudge_flux) , Time_next)
+if(id_ice_nudge_correction_avg > 0) used = send_data(id_ice_nudge_correction_avg , area_weighted_global_mean(nudge_correction), Time_next)
+! thin_ice_melt-only global-mean readout (main = total - thin)
+if(id_ice_nudge_flux_thin_avg > 0)       used = send_data(id_ice_nudge_flux_thin_avg      , gm_nudge_thin , Time_next)
+if(id_ice_nudge_correction_thin_avg > 0) used = send_data(id_ice_nudge_correction_thin_avg, gm_corr_thin  , Time_next)
 
 end subroutine mixed_layer
 
@@ -1206,10 +1390,12 @@ if ( id_ice_conc > 0 ) used = send_data ( id_ice_conc, ice_concentration, Time )
 end subroutine read_ice_conc
 !=================================================================================================================================
 
-subroutine mixed_layer_end(t_surf, bucket_depth, restart_file_bucket_depth   , h_ice, a_ice, t_ml ) ! Chung
+subroutine mixed_layer_end(t_surf, &
+                           h_thermo_ice, t_ml, const_correct, nudge_out, albedo, & ! NTL 01/23 thermodynamic sea ice
+                           bucket_depth, restart_file_bucket_depth) 
 
-real, intent(inout), dimension(:,:) :: t_surf  
-real, intent(inout), dimension(:,:) :: h_ice, a_ice, t_ml ! Chung ! Added by XZ 02/2018
+real, intent(inout), dimension(:,:) :: t_surf
+real, intent(inout), dimension(:,:) :: h_thermo_ice, t_ml, const_correct, nudge_out, albedo ! NTL 01/23 thermodynamic sea ice
 real, intent(inout), dimension(:,:,:) :: bucket_depth
 logical, intent(in)                 :: restart_file_bucket_depth
 integer:: unit
@@ -1219,14 +1405,18 @@ if(.not.module_is_initialized) return
 ! write a restart file for the surface temperature
 call nullify_domain()
 call write_data(trim('RESTART/mixed_layer.res'), 't_surf',   t_surf, grid_domain)
+if (do_thermo_ice) then ! NTL 01/23 thermodynamic sea ice
+    call write_data(trim('RESTART/mixed_layer.res'), 'h_ice',  h_thermo_ice, grid_domain) ! Chung:change var name > h_ice
+    call write_data(trim('RESTART/mixed_layer.res'), 't_ml',   t_ml, grid_domain)
+    call write_data(trim('RESTART/mixed_layer.res'), 'const_correct',   const_correct, grid_domain)
+    call write_data(trim('RESTART/mixed_layer.res'), 'nudge_out',   nudge_out, grid_domain)
+    call write_data(trim('RESTART/mixed_layer.res'), 'albedo',   albedo, grid_domain)
+else if (do_prescribe_albedo) then 
+    call write_data(trim('RESTART/mixed_layer.res'), 'albedo',   albedo, grid_domain)
+endif 
 if (restart_file_bucket_depth) then
     call write_data(trim('RESTART/mixed_layer.res'), 'bucket_depth',   bucket_depth, grid_domain)
 endif
-!!!!! thermodynamic ice !!!!! Chung
-! Sea ice by Ian Eisenman, XZ 2/11/2018
-call write_data(trim('RESTART/mixed_layer.res'), 'h_ice', h_ice, grid_domain)
-call write_data(trim('RESTART/mixed_layer.res'), 'a_ice', a_ice, grid_domain)
-call write_data(trim('RESTART/mixed_layer.res'), 't_ml', t_ml, grid_domain)
 
 module_is_initialized = .false.
 

@@ -169,7 +169,7 @@ namelist/two_stream_gray_rad_nml/ solar_constant, del_sol, &
 
 integer :: id_olr, id_swdn_sfc, id_swdn_toa, id_net_lw_surf, id_lwdn_sfc, id_lwup_sfc, &
            id_tdt_rad, id_tdt_solar, id_flux_rad, id_flux_lw, id_flux_sw, id_coszen, id_fracsun, &
-           id_lw_dtrans, id_lw_dtrans_win, id_sw_dtrans, id_co2
+           id_lw_dtrans, id_lw_dtrans_win, id_sw_dtrans, id_co2        , id_nudge_flux ! Chung 05/2025
 
 character(len=10), parameter :: mod_name = 'two_stream'
 
@@ -392,13 +392,16 @@ end select
                register_diag_field ( mod_name, 'lw_dtrans', axes(1:3), Time, &
                  'LW transmission (non window)', &
                  'none', missing_value=missing_value      )
+
+    id_nudge_flux = register_diag_field ( mod_name, 'nudge_flux', axes(1:2), Time, &  ! NTL
+               'Sea ice nudging flux', 'W/m2', missing_value=missing_value       ) ! Chung add 05/2025
 return
 end subroutine two_stream_gray_rad_init
 
 ! ==================================================================================
 
 subroutine two_stream_gray_rad_down (is, js, Time_diag, lat, lon, p_half, t,         &
-                           net_surf_sw_down, surf_lw_down, albedo, q)
+                           net_surf_sw_down, surf_lw_down, albedo, q        ,const_correct, nudge_out) ! NTL ICE CHANGE
 
 ! Begin the radiation calculation by computing downward fluxes.
 ! This part of the calculation does not depend on the surface temperature.
@@ -409,6 +412,7 @@ real, intent(in), dimension(:,:)    :: lat, lon, albedo
 real, intent(out), dimension(:,:)   :: net_surf_sw_down
 real, intent(out), dimension(:,:)   :: surf_lw_down
 real, intent(in), dimension(:,:,:)  :: t, q,  p_half
+real, intent(in), dimension(:,:) :: const_correct, nudge_out ! NTL, Chung add 05/2025
 integer :: i, j, k, n, dyofyr
 
 integer :: seconds, year_in_s, days
@@ -677,6 +681,11 @@ endif
 if ( id_co2 > 0 ) then
    used = send_data ( id_co2, carbon_conc, Time_diag)
 endif
+
+! NTL NUDGING
+if( id_nudge_flux > 0) then 
+   used = send_data ( id_nudge_flux, const_correct+nudge_out, Time_diag) ! Chung 05/2025
+endif 
 
 return
 end subroutine two_stream_gray_rad_down

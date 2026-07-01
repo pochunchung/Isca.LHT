@@ -83,6 +83,9 @@ use every_step_diagnostics_mod, only: every_step_diagnostics_init, every_step_di
 use        mpp_domains_mod, only: mpp_global_field
 use        mpp_mod,         only: NULL_PE, mpp_transmit, mpp_sync, mpp_send, mpp_broadcast, mpp_recv, mpp_max
 
+use       interpolator_mod, only: interpolate_type, interpolator_init, interpolator, &
+                                   interpolator_end, ZERO, CONSTANT, INTERP_NONE
+
 use       polvani_2004_mod, only: polvani_2004
 use       polvani_2007_mod, only: polvani_2007, polvani_2007_tracer_init, get_polvani_2007_tracers
 use   jablonowski_2006_mod, only: jablonowski_2006
@@ -107,8 +110,9 @@ character(len=128), parameter :: tagname = '$Name: siena_201211 $'
 integer :: id_ps, id_u, id_v, id_t, id_vor, id_div, id_omega, id_wspd, id_slp
 integer :: id_pres_full, id_pres_half, id_zfull, id_zhalf, id_vort_norm, id_EKE
 integer :: id_uu, id_vv, id_tt, id_omega_omega, id_uv, id_omega_t, id_vw, id_uw, id_ut, id_vt, id_v_vor, id_uz, id_vz, id_omega_z
-integer :: id_uq, id_vq, id_omega_q !!!!! Chung 2022/10/27
 integer, allocatable, dimension(:) :: id_tr, id_utr, id_vtr, id_wtr !extra advection diags added by RG
+integer :: id_dt_q_hori, id_dt_q_vert
+real, allocatable, dimension(:,:,:) :: dt_q_hori_diag, dt_q_vert_diag
 real :: gamma, expf, expf_inverse
 character(len=8) :: mod_name = 'dynamics'
 integer, dimension(4) :: axis_id
@@ -139,6 +143,14 @@ integer, allocatable, dimension(:) :: tracer_vert_advect_scheme
 
 real    :: virtual_factor, dt_real
 integer :: pe, npes, num_tracers, nhum, t_vert_advect_scheme, uv_vert_advect_scheme, step_number
+
+! Prescribed moisture advection forcing
+logical :: do_q_prescribed = .false.
+character(len=256) :: q_prescribed_file       = 'q_prescribed'
+character(len=256) :: q_prescribed_field_hori = 'dt_q_adv_hori'
+character(len=256) :: q_prescribed_field_vert = 'dt_q_adv_vert'
+type(interpolate_type), save :: q_hori_interp, q_vert_interp
+real, allocatable, dimension(:,:,:) :: q_hori_prescribed, q_vert_prescribed
 real    :: mean_energy_previous, mean_water_previous, mean_surf_press_previous
 integer :: ms, me, ns, ne, is, ie, js, je
 integer :: previous, current, future
@@ -222,7 +234,9 @@ namelist /spectral_dynamics_nml/ use_virtual_temperature, damping_option, cutoff
                                  raw_filter_coeff,                                                   & !st
                                  graceful_shutdown, json_logging,                                    &
                                  graceful_shutdown,                                                  &
-								 make_symmetric                                                       !GC/RG add make_symmetric option
+								 make_symmetric,                                                      &  !GC/RG add make_symmetric option
+                                 do_q_prescribed, q_prescribed_file,                                &
+                                 q_prescribed_field_hori, q_prescribed_field_vert
 
 contains
 
@@ -237,10 +251,11 @@ integer, intent(out) :: nhum_out
 logical, optional, intent(in), dimension(:,:) :: ocean_mask
 
 integer :: num_total_wavenumbers, unit, k, seconds, days, ierr, io, ntr, nsphum, nmix_rat
+integer :: i, j
 logical :: south_to_north = .true.
 real    :: ref_surf_p_implicit, robert_coeff_tracers
 
-real,    allocatable, dimension(:,:) :: eigen
+real,    allocatable, dimension(:,:) :: eigen, lonb_2d, latb_2d
 integer, allocatable, dimension(:,:) :: wavenumber
 real,    allocatable, dimension(:)   :: glon_bnd, glat_bnd, ref_temperature_implicit
 character(len=32) :: scheme, params
@@ -450,6 +465,41 @@ allocate (glat_bnd (lat_max + 1))
 
 call get_grid_boundaries(glon_bnd, glat_bnd, global=.true.)
 call fv_advection_init  (lon_max, lat_max, glat_bnd, 360./fourier_inc)
+
+if(do_q_prescribed) then
+  ! Build LOCAL 2D grid boundary arrays for interpolator_init.
+  ! Must cover only this PE's domain (is:ie+1, js:je+1), not the full global
+  ! grid.  This makes clim_type%data local-sized, so interpolator() can be
+  ! called without is/js offsets.  This is the same pattern used in
+  ! atmosphere.F90 and rrtm_radiation_init.
+  allocate(lonb_2d(is:ie+1, js:je+1))
+  allocate(latb_2d(is:ie+1, js:je+1))
+  do i = is, ie+1
+    lonb_2d(i, :) = glon_bnd(i)
+  end do
+  do j = js, je+1
+    latb_2d(:, j) = glat_bnd(j)
+  end do
+  call interpolator_init(q_hori_interp, trim(q_prescribed_file), lonb_2d, latb_2d, &
+                         data_names=(/trim(q_prescribed_field_hori)/),               &
+                         data_out_of_bounds=(/ZERO/),                                &
+                         vert_interp=(/INTERP_NONE/))                                  ! added 04/2026
+  call interpolator_init(q_vert_interp, trim(q_prescribed_file), lonb_2d, latb_2d, &
+                         data_names=(/trim(q_prescribed_field_vert)/),               &
+                         data_out_of_bounds=(/ZERO/),                                &
+                         vert_interp=(/INTERP_NONE/))                                  ! added 04/2026
+  deallocate(lonb_2d, latb_2d)
+  allocate(q_hori_prescribed(is:ie, js:je, num_levels))
+  allocate(q_vert_prescribed(is:ie, js:je, num_levels))
+  q_hori_prescribed = 0.
+  q_vert_prescribed = 0.
+endif
+
+! Always allocate diagnostic arrays for q tendency output (both baseline and prescribed runs)
+allocate(dt_q_hori_diag(is:ie, js:je, num_levels))
+allocate(dt_q_vert_diag(is:ie, js:je, num_levels))
+dt_q_hori_diag = 0.
+dt_q_vert_diag = 0.
 
 deallocate (glat_bnd)
 deallocate (glon_bnd)
@@ -797,7 +847,7 @@ real, intent(in),    dimension(is:, js:, :   ) :: z_full
 
 ! < > < > < > < > < > < > < > < > < > < > < > < > < > < > < > < > < > < > < > < > < > < > < > < >
 
-type(time_type) :: Time_diag
+type(time_type) :: Time_diag, Time_next
 
 complex, dimension(ms:me, ns:ne              ) :: dt_ln_ps
 complex, dimension(ms:me, ns:ne, num_levels  ) :: dt_vors, dt_divs, dt_ts, phis_plus_ke
@@ -825,6 +875,7 @@ real, dimension(is:ie, js:je, num_levels, num_tracers) :: part_filt_tr
 
 logical :: pe_is_valid = .true.
 logical :: r_pe_is_valid = .true.
+logical :: used
 
 if(.not.module_is_initialized) then
   call error_mesg('spectral_dynamics','dynamics has not been initialized ', FATAL)
@@ -1005,6 +1056,19 @@ if (graceful_shutdown) then
   endif
 endif
 
+! Time_next = end of this full model step. Used for q_forcing I/O so that
+! send_data and interpolator both use exact dt_atmos-aligned timestamps
+! (600, 1200, ... s), avoiding "time before/after range" errors.
+Time_next = Time + Time_step
+
+if(do_q_prescribed .and. .not.dry_model) then
+  ! Read prescribed moisture advection tendencies for this timestep.
+  ! No is/js arguments: interpolator_init was called with local domain
+  ! boundaries, so clim_type%data is already sized to the local PE domain.
+  call interpolator(q_hori_interp, Time_next, p_half, q_hori_prescribed, trim(q_prescribed_field_hori))
+  call interpolator(q_vert_interp, Time_next, p_half, q_vert_prescribed, trim(q_prescribed_field_vert))
+endif
+
 call update_tracers(tracer_attributes, dt_tracers_tmp, wg, p_half, delta_t, part_filt_trs, part_filt_tr)
 
 !mj add a vertical limit to water correction
@@ -1019,6 +1083,9 @@ seconds = seconds + step_number*int(dt_real/2)
 Time_diag = set_time(seconds, days)
 call every_step_diagnostics( &
      Time_diag, psg(:,:,current), ug(:,:,:,current), vg(:,:,:,current), tg(:,:,:,current), grid_tracers(:,:,:,:,:), current)
+
+if(id_dt_q_hori > 0) used = send_data(id_dt_q_hori, dt_q_hori_diag, Time_next)
+if(id_dt_q_vert > 0) used = send_data(id_dt_q_vert, dt_q_vert_diag, Time_next)
 
 enddo step_loop
 
@@ -1132,14 +1199,26 @@ dp = p_half(:,:,2:num_levels+1) - p_half(:,:,1:num_levels)
 
 do ntr = 1, num_tracers
   if(trim(tracer_attributes(ntr)%numerical_representation) == 'spectral') then
-    call horizontal_advection(spec_tracers(:,:,:,current,ntr), ug(:,:,:,current), vg(:,:,:,current), dt_tr(:,:,:,ntr))
-    if(tracer_vert_advect_scheme(ntr) == SECOND_CENTERED .or. &
-       tracer_vert_advect_scheme(ntr) == FOURTH_CENTERED)         time_level=current
-    if(tracer_vert_advect_scheme(ntr) == VAN_LEER_LINEAR .or. &
-       tracer_vert_advect_scheme(ntr) == FINITE_VOLUME_PARABOLIC) time_level=previous
-    call vert_advection(delta_t, wg, dp, grid_tracers(:,:,:,time_level,ntr), dt_tmp, &
-                     scheme=tracer_vert_advect_scheme(ntr), form=ADVECTIVE_FORM)
-    dt_tr(:,:,:,ntr) = dt_tr(:,:,:,ntr) + dt_tmp
+    if(do_q_prescribed .and. ntr == nhum) then
+      ! Replace model-computed advection with prescribed values from file.
+      ! Also save to diagnostic arrays so send_data can output them.
+      dt_tr(:,:,:,ntr) = q_hori_prescribed + q_vert_prescribed
+      dt_q_hori_diag   = q_hori_prescribed
+      dt_q_vert_diag   = q_vert_prescribed
+    else
+      call horizontal_advection(spec_tracers(:,:,:,current,ntr), ug(:,:,:,current), vg(:,:,:,current), dt_tr(:,:,:,ntr))
+      if(tracer_vert_advect_scheme(ntr) == SECOND_CENTERED .or. &
+         tracer_vert_advect_scheme(ntr) == FOURTH_CENTERED)         time_level=current
+      if(tracer_vert_advect_scheme(ntr) == VAN_LEER_LINEAR .or. &
+         tracer_vert_advect_scheme(ntr) == FINITE_VOLUME_PARABOLIC) time_level=previous
+      call vert_advection(delta_t, wg, dp, grid_tracers(:,:,:,time_level,ntr), dt_tmp, &
+                       scheme=tracer_vert_advect_scheme(ntr), form=ADVECTIVE_FORM)
+      ! Save horizontal and vertical tendencies separately before combining,
+      ! so we know exactly what was computed and in what order.
+      if(ntr == nhum) dt_q_hori_diag = dt_tr(:,:,:,ntr)
+      if(ntr == nhum) dt_q_vert_diag = dt_tmp
+      dt_tr(:,:,:,ntr) = dt_tr(:,:,:,ntr) + dt_tmp
+    endif
     if(trim(tracer_attributes(ntr)%hole_filling) == 'on') then
       call water_borrowing (dt_tr(:,:,:,ntr), grid_tracers(:,:,:,previous,ntr), current, p_half, delta_t)
     endif
@@ -1155,12 +1234,24 @@ do ntr = 1, num_tracers
     call trans_spherical_to_grid  (spec_tracers(:,:,:,future,ntr), grid_tracers(:,:,:,future,ntr))
   else if(trim(tracer_attributes(ntr)%numerical_representation) == 'grid') then
     tr_future = grid_tracers(:,:,:,previous,ntr) + delta_t*dt_tr(:,:,:,ntr)
-    dt_tr(:,:,:,ntr) = 0.0
-    call a_grid_horiz_advection (ug(:,:,:,current), vg(:,:,:,current), tr_future, delta_t, dt_tr(:,:,:,ntr))
-    tr_future = tr_future + delta_t*dt_tr(:,:,:,ntr)
-    dp = p_half(:,:,2:num_levels+1) - p_half(:,:,1:num_levels)
-    call vert_advection(delta_t, wg, dp, tr_future, dt_tmp, scheme=tracer_vert_advect_scheme(ntr), form=ADVECTIVE_FORM)
-    tr_future = tr_future + delta_t*dt_tmp
+    if(do_q_prescribed .and. ntr == nhum) then
+      ! Replace advection with prescribed tendencies read from file.
+      dt_tr(:,:,:,ntr) = q_hori_prescribed
+      dt_q_hori_diag   = q_hori_prescribed
+      tr_future = tr_future + delta_t*dt_tr(:,:,:,ntr)
+      dt_tmp         = q_vert_prescribed     !
+      dt_q_vert_diag = q_vert_prescribed
+      tr_future = tr_future + delta_t*dt_tmp ! what if don't + vertical forcing?
+    else
+      dt_tr(:,:,:,ntr) = 0.0
+      call a_grid_horiz_advection (ug(:,:,:,current), vg(:,:,:,current), tr_future, delta_t, dt_tr(:,:,:,ntr))
+      if(ntr == nhum) dt_q_hori_diag = dt_tr(:,:,:,ntr)
+      tr_future = tr_future + delta_t*dt_tr(:,:,:,ntr)
+      dp = p_half(:,:,2:num_levels+1) - p_half(:,:,1:num_levels)
+      call vert_advection(delta_t, wg, dp, tr_future, dt_tmp, scheme=tracer_vert_advect_scheme(ntr), form=ADVECTIVE_FORM)
+      if(ntr == nhum) dt_q_vert_diag = dt_tmp
+      tr_future = tr_future + delta_t*dt_tmp
+    endif
     if(step_number == num_steps) then
       part_filt_tr_out(:,:,:,ntr)=grid_tracers(:,:,:,previous,ntr) - 2.0*grid_tracers(:,:,:,current,ntr)
 
@@ -1531,6 +1622,14 @@ call write_data(trim(file), 'vorg', vorg, grid_domain)
 call write_data(trim(file), 'divg', divg, grid_domain)
 call write_data(trim(file), 'surf_geopotential', surf_geopotential, grid_domain)
 
+if(do_q_prescribed) then
+  call interpolator_end(q_hori_interp)
+  call interpolator_end(q_vert_interp)
+  deallocate(q_hori_prescribed, q_vert_prescribed)
+endif
+
+deallocate(dt_q_hori_diag, dt_q_vert_diag)
+
 deallocate(ug, vg, tg, psg)
 deallocate(sin_lat, coriolis)
 deallocate(pk, bk, dpk, dbk)
@@ -1669,7 +1768,7 @@ id_zfull   = register_diag_field(mod_name, &
       'height',  axes_3d_full,       Time, 'geopotential height at full model levels','m')
 
 id_uz = register_diag_field(mod_name, &
-	  'ucomp_height',axes_3d_full,     Time, 'zonal wind * geopotential height at full model levels', 'm**2/sec')
+	  'ucomp_height',axes_3d_full,     Time, 'zonal wind * geopotential height at full model levels', 'm**2sec')
 
 id_vz = register_diag_field(mod_name, &
       'vcomp_height',axes_3d_full,     Time, 'meridional wind * geopotential height at full model levels', 'm**2/sec')
@@ -1703,11 +1802,12 @@ enddo
 
 id_vort_norm = register_diag_field(mod_name, 'vort_norm', Time, 'vorticity norm', '1/(m*sec)')
 id_EKE       = register_diag_field(mod_name, 'EKE', Time, 'eddy kinetic energy', 'J/m^2')
-!!!!! Chung 2022/10/27
-id_uq = register_diag_field(mod_name, 'ucomp_sphum',axes_3d_full, Time, 'zonal wind * specific humidity', 'm/sec')
-id_vq = register_diag_field(mod_name, 'vcomp_sphum',axes_3d_full, Time, 'meridional wind * specific humidity', 'm/sec')
-id_omega_q = register_diag_field(mod_name, 'omega_sphum',axes_3d_full, Time, 'dp/dt * specific humidity', 'Pa/sec')
-!!!!! Chung 2022/10/27
+
+id_dt_q_hori = register_diag_field(mod_name, 'dt_q_hori', axes_3d_full, Time, &
+    'moisture horizontal advection tendency', 'kg/kg/s')
+id_dt_q_vert = register_diag_field(mod_name, 'dt_q_vert', axes_3d_full, Time, &
+    'moisture vertical advection tendency', 'kg/kg/s')
+
 return
 end subroutine spectral_diagnostics_init
 !===================================================================================
@@ -1809,20 +1909,6 @@ if(id_omega_z > 0) then
   worka3d = wg_full*z_full
   used = send_data(id_omega_z, worka3d, Time)
 endif
-!!!!! Chung 2022/10/27 !!!!! 2022/11/02: nhum:X , tr_grid(:,:,:,time_level,ntr):?
-if(id_uq > 0) then
-  worka3d = tr_grid(:,:,:,time_level,ntr)*u_grid
-  used = send_data(id_uq, worka3d, Time)
-endif
-if(id_vq > 0) then
-  worka3d = tr_grid(:,:,:,time_level,ntr)*v_grid
-  used = send_data(id_vq, worka3d, Time)
-endif
-if(id_omega_q > 0) then
-  worka3d = tr_grid(:,:,:,time_level,ntr)*wg_full
-  used = send_data(id_omega_q, worka3d, Time)
-endif
-!!!!! Chung 2022/10/27
 
 if(size(tr_grid,5) /= num_tracers) then
   write(err_msg_1,'(i8)') size(tr_grid,5)

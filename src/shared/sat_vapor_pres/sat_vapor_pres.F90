@@ -530,7 +530,7 @@ private
  integer :: tcmax =  100  ! maximum temperature (degC) in lookup table !Note that this value is overwritten if do_simple = .true.
  integer :: tcmin_simple = -173  ! minimum temperature (degC) in lookup table !Used if do_simple=.true.
  integer :: tcmax_simple =  350  ! maximum temperature (degC) in lookup table !Used if do_simple=.true.
- integer :: esres =  10   ! table resolution (increments per degree)
+ integer :: esres =  10   ! table resolution (increments per degree) ! Chung 06/21/2024 default:10
  integer :: nsize  ! (tcmax-tcmin)*esres+1    !  lookup table size
  integer :: nlim   ! nsize-1
 

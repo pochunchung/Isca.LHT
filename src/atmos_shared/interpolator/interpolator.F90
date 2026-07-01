@@ -140,7 +140,7 @@ real, pointer            :: halflevs(:) =>NULL()
 type(horiz_interp_type)  :: interph
 type(time_type), pointer :: time_slice(:) =>NULL() ! An array of the times within the climatology.
 integer                  :: unit          ! Unit number on which file is being read.
-character(len=256)        :: file_name     ! Climatology filename  !!! Chung:len=64>256
+character(len=64)        :: file_name     ! Climatology filename
 integer                  :: TIME_FLAG     ! Linear or seaonal interpolation?
 integer                  :: level_type    ! Pressure or Sigma level
 integer                  :: is,ie,js,je
@@ -150,7 +150,7 @@ logical                  :: climatological_year ! Is data for year = 0000?
 
 !Field specific data  for nfields
 type(fieldtype),   pointer :: field_type(:) =>NULL()   ! NetCDF field type
-character(len=256), pointer :: field_name(:) =>NULL()   ! name of this field ! Chung:64>256
+character(len=64), pointer :: field_name(:) =>NULL()   ! name of this field
 integer,           pointer :: time_init(:,:) =>NULL()  ! second index is the number of time_slices being kept. 2 or ntime.
 integer,           pointer :: mr(:) =>NULL()           ! Flag for conversion of climatology to mixing ratio. 
 integer,           pointer :: out_of_bounds(:) =>NULL()! Flag for when surface pressure is out of bounds.
@@ -208,7 +208,7 @@ integer, parameter :: NO_CONV = 1, KG_M2 = 2
 integer, parameter, public :: CONSTANT = 1, ZERO = 2 
 
 ! Flags to indicate the type of vertical interpolation
-integer, parameter, public :: INTERP_WEIGHTED_P = 10, INTERP_LINEAR_P = 20, INTERP_LOG_P = 30
+integer, parameter, public :: INTERP_WEIGHTED_P = 10, INTERP_LINEAR_P = 20, INTERP_LOG_P = 30, INTERP_NONE = 0
 !--lwh
 
 integer :: num_clim_diag = 0
@@ -322,7 +322,7 @@ logical,          intent(out), optional :: single_year_file
 !
 
 integer                      :: unit
-character(len=256)            :: src_file !! Chung:len=64>256
+character(len=64)            :: src_file
 !++lwh
 real                         :: dlat, dlon
 !--lwh
@@ -360,8 +360,7 @@ num_fields = 0
 !--------------------------------------------------------------------
 ! open source file containing fields to be interpolated
 !--------------------------------------------------------------------
-src_file = file_name ! Chung 09/2021
-!src_file = 'INPUT/'//trim(file_name) 
+src_file = 'INPUT/'//trim(file_name)
 
 if(file_exist(trim(src_file))) then
    call mpp_open( unit, trim(src_file), action=MPP_RDONLY, &
@@ -555,7 +554,8 @@ do i = 1, ndim
               (model_calendar == NOLEAP .and.   &
                trim(file_calendar) == 'noleap')  .or. &
               (model_calendar == THIRTY_DAY_MONTHS .and. & !mj
-               trim(file_calendar) == 'thirty_day_months'))  then
+               (trim(file_calendar) == 'thirty_day_months' .or. &
+                trim(file_calendar) == '360_day')))  then
           call mpp_error (NOTE, 'interpolator_mod: Model and file&
                     & calendars are the same for file ' //   &
                     & trim(file_name) // '; no calendar conversion  &
@@ -654,7 +654,8 @@ do i = 1, ndim
                  (model_calendar == NOLEAP .and.   &
                   trim(file_calendar) == 'noleap') .or. &
                  (model_calendar == THIRTY_DAY_MONTHS .and. & !mj
-                  trim(file_calendar) == 'thirty_day_months') )  then
+                  (trim(file_calendar) == 'thirty_day_months' .or. &
+                   trim(file_calendar) == '360_day')) )  then
 
 !---------------------------------------------------------------------
 !    no calendar conversion needed.
@@ -974,9 +975,10 @@ if(present(data_names)) then
             if( present(vert_interp) ) then
                clim_type%vert_interp(j) = vert_interp( MIN(j,SIZE(vert_interp(:))) )
                if( clim_type%vert_interp(j) /= INTERP_WEIGHTED_P .and. &
-                   clim_type%vert_interp(j) /= INTERP_LINEAR_P ) &
+                   clim_type%vert_interp(j) /= INTERP_LINEAR_P  .and. &
+                   clim_type%vert_interp(j) /= INTERP_NONE      ) & ! added 04/2026
                   call mpp_error(FATAL,"Interpolator_init: vert_interp must be&
-                                       & set to INTERP_WEIGHTED_P or INTERP_LINEAR_P")
+                                       & set to INTERP_WEIGHTED_P, INTERP_LINEAR_P, or INTERP_NONE")
             else
                clim_type%vert_interp(j) = INTERP_WEIGHTED_P
             end if
@@ -1013,9 +1015,10 @@ else
          if( present(vert_interp) ) then
             clim_type%vert_interp(i) = vert_interp( MIN(i,SIZE(vert_interp(:))) )
             if( clim_type%vert_interp(i) /= INTERP_WEIGHTED_P .and. &
-                clim_type%vert_interp(i) /= INTERP_LINEAR_P ) &
+                clim_type%vert_interp(i) /= INTERP_LINEAR_P  .and. &
+                clim_type%vert_interp(i) /= INTERP_NONE      ) & ! added 04/2026
                call mpp_error(FATAL,"Interpolator_init: vert_interp must be&
-                                    & set to INTERP_WEIGHTED_P or INTERP_LINEAR_P")
+                                    & set to INTERP_WEIGHTED_P, INTERP_LINEAR_P, or INTERP_NONE")
          else
             clim_type%vert_interp(i) = INTERP_WEIGHTED_P
          end if
@@ -1897,6 +1900,8 @@ do j = 1, size(phalf,2)
             call interp_linear(pclim, phalf(ilon,j,:),hinterp_data(ilon,j,:,n),interp_data(ilon,j,:,n))
           end do
 !        case(INTERP_LOG)
+         case(INTERP_NONE)                                      ! added 04/2026
+            interp_data(ilon,j,:,:) = hinterp_data(ilon,j,:,:)  ! added 04/2026
       end select
    enddo
 enddo
@@ -2279,6 +2284,8 @@ do j = 1, size(phalf,2)
          case(INTERP_LINEAR_P)
             call interp_linear(pclim, phalf(ilon,j,:),hinterp_data(ilon,j,:),interp_data(ilon,j,:))
 !        case(INTERP_LOG)
+         case(INTERP_NONE)                                 ! added 04/2026
+            interp_data(ilon,j,:) = hinterp_data(ilon,j,:) ! added 04/2026
       end select
    enddo
 enddo
@@ -2759,6 +2766,8 @@ do j = 1, size(phalf,2)
           do n=1, size(clim_type%field_name(:))
             call interp_linear(pclim, phalf(ilon,j,:),hinterp_data(ilon,j,:,n),interp_data(ilon,j,:,n))
           end do
+         case(INTERP_NONE)                                     ! added 04/2026
+            interp_data(ilon,j,:,:) = hinterp_data(ilon,j,:,:) ! added 04/2026
       end select
    enddo
 enddo
@@ -2879,6 +2888,8 @@ do j = 1, size(phalf,2)
             call interp_weighted_scalar(pclim, phalf(ilon,j,:),hinterp_data(ilon,j,:),interp_data(ilon,j,:))
          case(INTERP_LINEAR_P)
             call interp_linear(pclim, phalf(ilon,j,:),hinterp_data(ilon,j,:),interp_data(ilon,j,:))
+         case(INTERP_NONE)                                 ! added 04/2026
+            interp_data(ilon,j,:) = hinterp_data(ilon,j,:) ! added 04/2026
       end select
    enddo
 enddo

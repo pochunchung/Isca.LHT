@@ -1372,6 +1372,13 @@
      ind = int(dtinvl*(tmp+tepsl))
      if (ind < 0 .or. ind >= table_siz)  then
        nbad = nbad+1
+       print '(a5,i7)', 'ind= ', ind         ! Chung 06/24/2024 debug
+       print '(a8,f9.4)', 'dtinvl= ', dtinvl ! Chung 06/24/2024 debug
+       print '(a7,f9.4)', 'tepsl= ', tepsl   ! Chung 06/24/2024 debug
+       print '(a3,i7)', 'i= ', i               ! Chung 07/02/2024 debug
+       print '(a9,f9.4)', 'temp(i)= ', temp(i) ! Chung 07/02/2024 debug
+       print '(a6,f9.4)', 'tminl ', tminl      ! Chung 07/02/2024 debug
+       print '(a5,f9.4)', 'tmp= ', tmp         ! Chung 07/02/2024 debug
      else
        del = tmp-dtres*real(ind)
        esat(i) = TABLE(ind+1) + del*(DTABLE(ind+1) + del*D2TABLE(ind+1))

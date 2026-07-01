@@ -1,217 +1,374 @@
-<h1 align="center">
-  <a href="https://execlim.github.io/Isca">
-   <img src="docs/source/_static/isca_logo_large.png" alt="Isca" width="300"></a><br>
-</h1>
+# Isca — UCSC Feldl Group Fork
 
-<p align="center">
-<a href="https://doi.org/10.5194/gmd-11-843-2018">
-<img src="https://img.shields.io/badge/Paper-GMD-orange.svg?logo=data:image/svg%2bxml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iMzI1IiB3aWR0aD0iNDEwIj4KPGcgc3R5bGU9ImZpbGw6IzAwNzJiYyI+CjxwYXRoIGQ9Im0gMjE5LjcsMjQ5LjcgYyAtMTkuNSwxNi4xIC00NC41LDI1LjggLTcxLjgsMjUuOCAtNjIuMywwIC0xMTMsLTUwLjcgLTExMywtMTEzIDAsLTYyLjMgNTAuNywtMTEzIDExMywtMTEzIDI3LjIsMCA1Mi4zLDkuNyA3MS44LDI1LjggNy41LC0yIDE1LjMsLTMuMSAyMy41LC0zLjEgOC41LDAgMTYuNywxLjIgMjQuNCwzLjQgQyAyNTYuMyw2MC4xIDI0Mi4xLDQ2LjkgMjI1LjgsMzYuOCBMIDIzNi4xLDE0LjkgMjA0LjQsMC4xIDE5NC4yLDIyIEMgMTc5LjYsMTcuMiAxNjQuMSwxNC42IDE0OCwxNC42IDY2LjQsMTQuNiAwLDgxIDAsMTYyLjYgYyAwLDUzIDI4LDk5LjYgNzAsMTI1LjcgbCAtMTAuMiwyMS45IDMxLjcsMTQuOCAxMC4yLC0yMS44IGMgMTQuNiw0LjggMzAuMSw3LjQgNDYuMiw3LjQgNDkuMSwwIDkyLjgsLTI0LjEgMTE5LjcsLTYxLjEgLTcuOCwyLjIgLTE2LDMuNCAtMjQuNCwzLjQgLTguMSwtMC4xIC0xNiwtMS4yIC0yMy41LC0zLjIgeiIvPgo8cGF0aCBkPSJtIDE2MCwxMjMuOSBjIDQuNSwtOS44IDEwLjcsLTE4LjcgMTguMiwtMjYuMyBsIC05Mi42LDAgMCwxMjkgOTIuNSwwIEMgMTcwLjYsMjE5IDE2NC41LDIxMC4xIDE2MCwyMDAuMyBsIC00OC4xLDAgMCwtMjUgNDAuNywwIGMgLTAuNiwtNC4zIC0wLjksLTguNyAtMC45LC0xMy4xIDAsLTQuNSAwLjMsLTguOSAxLC0xMy4yIGwgLTQwLjgsMCAwLC0yNSBjIDAsLTAuMSAzMS42LC0wLjEgNDguMSwtMC4xIHoiLz4KPHBhdGggZD0ibSAyMzMuMSwxNzQuNyAzMS42LDAgMCwyNCBjIC02LjMsMy43IC0xMy41LDUuNiAtMjEsNS42IC0yMy4zLDAgLTQyLjIsLTE4LjkgLTQyLjIsLTQyLjIgMCwtMjMuMyAxOC45LC00Mi4yIDQyLjIsLTQyLjIgOS41LDAgMTguNSwzLjEgMjYsOSBMIDI4NiwxMDguMiBjIC0xMi4yLC05LjUgLTI2LjgsLTE0LjYgLTQyLjMsLTE0LjYgLTM3LjgsMCAtNjguNiwzMC44IC02OC42LDY4LjYgMCwzNy44IDMwLjgsNjguNiA2OC42LDY4LjYgMTUuNSwwIDMwLjEsLTUgNDIuMywtMTQuNiBsIDUsLTQgMCwtNjMuNyAtNTcuOSwwIDAsMjYuMiB6Ii8+CjxwYXRoIGQ9Im0gMzgzLjgsOTcuNSAwLDg0LjQgYyAwLDEyLjMgLTEwLDIyLjQgLTIyLjQsMjIuNCAtMTIuMywwIC0yMi40LC0xMCAtMjIuNCwtMjIuNCBsIDAsLTg0LjQgLTI2LjMsMCAwLDg0LjQgYyAwLDI2LjkgMjEuOSw0OC43IDQ4LjcsNDguNyAyNi45LDAgNDguNywtMjEuOSA0OC43LC00OC43IGwgMCwtODQuNCAtMjYuMywwIHoiLz4KPC9nPgo8L3N2Zz4K&logoColor=white"
-     alt="Python 3.7+"></a>
-<a href="https://www.python.org/downloads/">
-<img src="https://img.shields.io/badge/python-3.7+-blue.svg?logo=python&logoColor=white"
-     alt="Python 3.7+"></a>
-<a href="https://github.com/psf/black">
-<img src="https://img.shields.io/badge/code%20style-black-000000.svg"
-     alt="black"></a>
-<a href="https://github.com/execlim/Isca/actions?query=workflow%3Atests">
-<img src="https://github.com/execlim/Isca/workflows/tests/badge.svg"
-     alt="Tests"></a>
-<a href="https://execlim.github.io/Isca">
-<img src="https://img.shields.io/badge/docs-latest-green?logo=github"
-     alt="Documentation"></a>
-<a href="LICENSE">
-<img src="https://img.shields.io/badge/license-GPL%20v3-blue.svg?logo=gnu"
-     alt="License: GPL v3"></a>
-<a href="https://twitter.com/IscaModel">
-<img src="https://img.shields.io/twitter/follow/IscaModel?color=yellow&label=twitter%7CIscaModel&logo=twitter&style=flat"
-     alt="twitter IscaModel"></a>
-</p>
+This is a fork of [Isca](https://github.com/ExeClim/Isca), the idealized global
+atmospheric modelling framework built on GFDL's spectral dynamical core.  Two
+features have been added on top of the upstream codebase:
 
-Isca is a framework for the idealized modelling of the global circulation of
-planetary atmospheres at varying levels of complexity and realism. The
-framework is an outgrowth of models from GFDL designed for Earth's atmosphere,
-but it may readily be extended into other planetary regimes. Various forcing
-and radiation options are available. At the simple end of the spectrum a
-Held-Suarez case is available. An idealized grey radiation scheme, a grey
-scheme with moisture feedback, a two-band scheme and a multi-band scheme are
-also available, all with simple moist effects and astronomically-based solar
-forcing. At the complex end of the spectrum the framework provides a direct
-connection to comprehensive atmospheric general circulation models.
+1. **Prescribed moisture advection tendencies** — replace online moisture
+   transport with tendencies read from a NetCDF file, enabling controlled
+   latent-heat-transport perturbation experiments.
+2. **Thermodynamic sea ice** — a Stefan-type prognostic ice layer coupled to
+   the slab ocean mixed layer.
 
-For Earth modelling, options include an aqua-planet and configurable (idealized
-or realistic) continents with idealized or realistic topography. Continents may
-be defined by changing albedo, heat capacity and evaporative parameters, and/or
-by using a simple bucket hydrology model. Oceanic Q-fluxes may be added to
-reproduce specified sea-surface temperatures, with any continents or on an
-aquaplanet. Planetary atmospheres may be configured by changing planetary size,
-solar forcing, atmospheric mass, radiative, and other parameters.
+For general Isca installation, environment setup, and usage, see the
+[upstream documentation](https://github.com/ExeClim/Isca).  This README
+focuses on the two new features.
 
-The underlying model is written in Fortran and may largely be configured with
-Python scripts, with internal coding changes required for non-standard cases.
-Python scripts are also used to run the model on different architectures, to
-archive the output, and for diagnostics, graphics, and post-processing. All of
-these features are publicly available on a Git-based repository.
+---
 
-## Getting Started
+## 1. Prescribed Moisture Advection Tendencies
 
-A python module `isca` (note lowercase) is provided alongside the Fortran source code that should help to do a lot of the heavy-lifting of compiling, configuring and running the model for you.  Isca can be compiled, run and configured without using python, but using the python wrapper is recommended.
+### Overview
 
-### Installing the `isca` python module
+In the standard configuration the spectral dynamical core computes horizontal
+and vertical moisture advection online every timestep.  With this feature
+enabled those tendencies are instead interpolated from a pre-computed NetCDF
+file, effectively freezing the moisture transport at a reference state while
+all other processes (radiation, convection, boundary layer) continue to evolve
+freely.  This allows, for example, a perturbed-SST or elevated-CO2 run to be
+compared against a run that shares the same moisture transport as the
+reference climate.
 
-The python module is found in the `src` directory and can be installed using `pip`.  It's recommended that you use some sort of python environment manager to do this, such as using a conda distribution and creating an environment (in the code below called "`isca_env`"), or using `virtualenv` instead. This "getting started" will show you how to create a python environment that includes Isca's required packages, and then install the model. 
+### Namelist parameters
 
-1. **Install [Miniforge](https://github.com/conda-forge/miniforge)**
+Add to `spectral_dynamics_nml`:
 
-*Recommended step*: Some workstations may have outdated default python and conda installations, which may cause conflicts during installation. As a lightweight solution to get up-to-date installations, we recommend downloading [Miniforge](https://github.com/conda-forge/miniforge).
-To ensure this works as expected, check that `$PYTHONPATH` is unset and that your `.bashrc` does not contain `module load` statements that may cause conda conflicts.
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `do_q_prescribed` | logical | `.false.` | Enable prescribed moisture advection |
+| `prescribe_q_vert` | logical | `.true.` | Also prescribe the vertical tendency; `.false.` = horizontal-only (vertical advection left online) |
+| `q_prescribed_additive` | logical | `.false.` | `.true.` = add the prescribed tendency on top of the model's online tendency; `.false.` = replace it |
+| `q_prescribed_file` | string | `'q_prescribed'` | Forcing file name (no path, no `.nc`) |
+| `q_prescribed_field_hori` | string | `'dt_q_adv_hori'` | Forcing-file variable name for the horizontal tendency |
+| `q_prescribed_field_vert` | string | `'dt_q_adv_vert'` | Forcing-file variable name for the vertical tendency |
 
-*If you have a recent conda version installed in your home directory already you may wish to skip this step.*
+The forcing file must be placed in the run's `INPUT/` directory.  The Isca
+`Experiment` framework handles this automatically when the file path is
+included in `exp.inputfiles`.
 
-2. **Check out or download this repository**
+> **Field names.** The default read-names `dt_q_adv_hori`/`dt_q_adv_vert` differ
+> from the *diagnostic* output names `dt_q_hori`/`dt_q_vert` (see Diagnostics
+> below). A forcing file built from the saved diagnostics therefore contains
+> variables named `dt_q_hori`/`dt_q_vert`, so set `q_prescribed_field_hori` /
+> `q_prescribed_field_vert` to match the variable names in your forcing file —
+> the runscripts in this directory set them to `dt_q_hori`/`dt_q_vert`.
 
-To begin you'll need a copy of the source code. Either fork the Isca repository to your own github username, or clone directly from the ExeClim group.
+### Diagnostics
 
-```{bash}
-$ git clone https://github.com/ExeClim/Isca
-$ cd Isca
+Two fields are available from the `dynamics` module regardless of whether
+forcing is prescribed or online:
+
+| Field | Units | Description |
+|---|---|---|
+| `dt_q_hori` | kg/kg/s | Horizontal moisture advection tendency |
+| `dt_q_vert` | kg/kg/s | Vertical moisture advection tendency |
+
+### Demo runscripts
+
+These two no-sea-ice scripts illustrate the basic prescribe-then-read mechanism
+without the climatology machinery; for multi-year perturbation experiments use
+the climatological workflow described next.
+
+**`demo_baseline.py`** — runs MiMA for 7 months from a cold start and writes
+`dt_q_hori` and `dt_q_vert` as **daily means** to a diagnostic file called
+`q_advection`.  This file is the forcing input for the prescribed run.
+
+```python
+# Key namelist entry
+'spectral_dynamics_nml': {
+    ...
+    'do_q_prescribed': False,
+}
+
+# Key diagnostic (daily means, stamped at day midpoints)
+diag.add_file('q_advection', 1, 'days', time_units='days')
+diag.add_field('dynamics', 'dt_q_hori', time_avg=True, files=['q_advection'])
+diag.add_field('dynamics', 'dt_q_vert', time_avg=True, files=['q_advection'])
 ```
 
-3. **Create a conda environment**
+**`demo_prescribed_lht.py`** — runs MiMA for 1 month (month 6) prescribing the
+tendencies from `demo_baseline`'s `q_advection.nc` files.  Because daily means
+sit at day midpoints (no record lands exactly on a month boundary), it
+concatenates months 5–7 so the interpolator has bracketing records on both
+sides of the prescribed window, and starts from the month-5 restart.
 
-Requirements for Isca can be installed via the .yml file included with the model in `Isca/ci/environment-py3.9.yml`
-Navigate to the downloaded Isca folder, and create a conda environment `isca_env` containing the required packages using: 
-```{bash}
-$ conda env create -f ci/environment-py3.9.yml
-```
-Then activate the environment; you'll need to do this each time you launch a new bash session.
-```{bash}
-$ conda activate isca_env
-```
-
-4. **Install the model**
-
-Now install the `isca` python module in "development mode".  This will allow you, if you wish, to edit the `src/extra/python/isca` files and have those changes be used when you next run an Isca script. Navigate to `Isca/src/extra/python/` and run:
-
-```{bash}
-(isca_env)$ pip install -e .
-...
-Successfully installed Isca
+```python
+# Key namelist entries
+'spectral_dynamics_nml': {
+    ...
+    'do_q_prescribed'         : True,
+    'q_prescribed_file'       : 'q_advection',
+    'q_prescribed_field_hori' : 'dt_q_hori',
+    'q_prescribed_field_vert' : 'dt_q_vert',
+}
 ```
 
-### Compiling for the first time
+The prescribed run length must not exceed the time coverage of the forcing
+file, and the forcing must bracket every timestep (hence the trailing buffer
+month above).
 
-At Exeter University, Isca is compiled using:
+### Production workflow: daily climatological forcing
 
-* Intel Compiler Suite 14.0
-* OpenMPI 10.0.1
-* NetCDF 4.3.3.1
-* git 2.1.2
+> **Demo vs. production.** The scripts in this directory are a self-contained,
+> public demonstration of the methodology. The full multi-decadal production
+> runs used for the published experiments are maintained separately under
+> `Isca/exp/exp_presLHT/`.
 
-Different workstations/servers at different institutions will have different compilers and libraries available.  The Isca framework assumes you have something similar to our stack at Exeter, but provides a hook for you to configure the environment in which the model is run.
+For multi-year prescribed-Q experiments — particularly perturbation studies
+where the goal is the time-mean response to a change in moisture transport —
+the recommended workflow uses a daily climatology of the moisture tendencies
+rather than the synoptic time series from a specific baseline year. A
+climatology cycles deterministically each year, so the prescribed run is forced
+identically every year rather than chasing a specific baseline trajectory; the
+magnitude and symmetry of the residual bias still depend on configuration (see
+Limitations).
 
-Before Isca is compiled/run, an environment is first configured which loads the specific compilers and libraries necessary to build the code.  This done by setting the environment variable `GFDL_ENV` in your session.
+The pipeline (sea-ice configuration shown). Run from
+`exp/test_cases/prescribed_q/`:
 
-For example, on the EMPS workstations at Exeter, I have the following in my `~/.bashrc`:
+```bash
+cd exp/test_cases/prescribed_q/
 
-```{bash}
-# directory of the Isca source code
-export GFDL_BASE=/scratch/jamesp/Isca 
-# "environment" configuration for emps-gv4
-export GFDL_ENV=emps-gv
-# temporary working directory used in running the model
-export GFDL_WORK=/scratch/jamesp/gfdl_work
-# directory for storing model output
-export GFDL_DATA=/scratch/jamesp/gfdl_data
+python baseline_clim_ice.py          # free MiMA baseline with sea ice;
+                                     # saves daily-mean dt_q_hori, dt_q_vert
+python build_climatology.py ice      # day-of-year climatology averaged over a
+                                     # configurable window past spin-up
+                                     # (--start-year/--end-year, default 30-40)
+python test_clim_prescribed_ice.py   # prescribed run forced with the tiled
+                                     # climatology, branched from a baseline
+                                     # restart
 ```
 
-The value of `GFDL_ENV` corresponds to a file in `src/extra/env` that is sourced before each run or compilation.  For an example that you could adapt to work on your machine, see `src/extra/env/emps-gv`.
+Run the same pipeline for the perturbed climate (the `_2xco2` scripts), then
+quantify the result with `analyze_symmetry.py` — see "Quantifying steady-state
+bias: the symmetry test" below.
 
-We are not able to provide support in configuring your environment at other institutions other than Exeter University - we suggest that you contact your friendly local sysops technician for guidance in getting the compilers and libraries collated if you are not sure how to proceed.
+`baseline_clim_ice.py` writes daily-mean tendencies via `time_avg=True` rather
+than instantaneous snapshots — the diurnal cycle is averaged into each daily
+record, which is the right behavior for building a climatology. `build_climatology.py`
+groups the daily output by day-of-year and averages across years, producing a
+360-record forcing file. `tile_climatology()` (also in `build_climatology.py`)
+repeats the single-year file across the prescribed run period with shifted
+absolute time coordinates so the FMS interpolator can read it sequentially.
 
-If you work at another large institution and have successfully compiled and run Isca, we welcome you to commit your own environment config to `/src/extra/env/my-new-env` for future scientists to benefit from and avoid the pain of debugging compilation!
+A 1-year buffer is tiled on each side of the prescribed run to ensure the
+interpolator has bracketing records at the start and end of the run; without
+it, the daily-mean midpoint timestamps cause the interpolator to fail at the
+last day of the run.
 
-## Running the model
+### Limitations and intended use
 
-Once you have installed the `isca` python module you will most likely want to try a compilation and run a simple test case.  There are several test cases highlighting features of Isca in the `exp/test_cases` directory.
+**Intended use.**  This feature is designed for comparing the *time-mean* or
+*statistical* properties of perturbation experiments (e.g. elevated CO₂ or
+perturbed SSTs) against a control, where moisture transport is held fixed.  It
+is not designed to reproduce individual trajectories of the baseline run.
 
-A good place to start is the famous Held-Suarez dynamical core test case. Take a look at the python file for an idea of how an Isca experiment is constructed and then try to run it.
+**Climate drift in long prescribed runs.**  Prescribing moisture transport
+freezes the divergence field computed from the reference climate.  As the
+model state evolves in response to the perturbation, the prescribed transport
+becomes increasingly inconsistent with the model's thermodynamic state.  This
+mismatch can trigger systematic changes in convection, drying or moistening
+trends, and eventually moisture depletion in parts of the troposphere.  For
+this reason, prescribed-q runs are best interpreted in terms of their
+time-mean response relative to the forcing period, not as long-term climate
+simulations.  Whether the resulting bias *cancels* in a perturbation difference
+(e.g. 2×CO₂ − 1×CO₂) is not guaranteed and depends on the surface
+configuration: with interactive sea ice the ice-albedo feedback can amplify the
+bias differently between climates and break the cancellation at multidecadal
+timescales.  Nudging the ice toward a reference state (`do_nudge_ice`, with
+`do_nudging_correction` for global energy conservation; see Section 2)
+suppresses that feedback.  The symmetry test below quantifies the cancellation
+for a given configuration.
+
+**Negative specific humidity.**  When the prescribed divergence locally
+exceeds moisture sources, the model's `sphum` field can go negative.  This
+concentrates in the descending branch of the Hadley cell (the subtropical
+free troposphere, roughly 500–800 hPa), where the climatological mean state
+is naturally dry — there is little moisture margin between the prescribed
+transport and the local thermodynamic state.  The model does not enforce a
+non-negativity floor for grid tracers; this is not a code bug but a physical
+consequence of prescribing transport that has become inconsistent with the
+model state.  Local hole-filling schemes do not help with the deepest cases,
+because the negatives sit in regions where surrounding cells are also too dry
+to borrow from.
+
+The magnitude of these negatives — and of the prescribed-q bias more generally
+— is sensitive to the experimental configuration, so the degree to which the
+bias cancels in a perturbation difference is not something to assume; use the
+symmetry test below to assess it for a given setup.
+
+**Implementation correctness.**  The prescribed tendencies are applied
+faithfully: a roundtrip check (`check_prescribed_tendency.py`) confirms that
+the monthly-mean diagnosed `dt_q_hori`/`dt_q_vert` fields in a prescribed run
+match the forcing file to within ~5×10⁻¹⁰ kg kg⁻¹ s⁻¹, consistent with
+float32 rounding in the stored tendency values.
+
+### Quantifying steady-state bias: the symmetry test
+
+The prescribed-q methodology introduces some bias relative to a free-running
+model — the prescribed transport eventually conflicts with the model's
+evolving state. For perturbation studies (e.g. 1×CO₂ vs. 2×CO₂) the practical
+question is not whether this bias is zero but whether it *cancels in the
+diagnosed response*:
+
 ```
-(isca_env)$ cd $GFDL_BASE/exp/test_cases/held_suarez
-(isca_env)$ python held_suarez_test_case.py
-```
-The `held_suarez_test_case.py` experiment script will attempt to compile the source code for the dry dynamical core and then run for several iterations.  
-
-It is likely that the first time you run the script, compilation will fail.  Debug, adjust your environment file as necessary, and then rerun the python script to try again.
-
-Once the code has sucessfully compiled, the script will continue on to run the model distributed over some number of cores.  Once it completes, netCDF diagnostic files will be saved to `$GFDL_DATA/held_suarez_test_case/run####`.
-
-Once you've got an environment file that works for your machine saved in `src/extra/env`, all of the test cases should now compile and run - you're now ready to start running your own experiments!
-
-## Site-specific help
-
-There are some site-specific guides to running Isca on your local system located in the directory [exp/site_specific/](https://github.com/ExeClim/Isca/tree/master/exp/site_specific).
-
-## Contributing to Isca
-
-If you have made changes that you think will be useful to others, please feel free to suggest these as a Github pull request.
-These might include adding site specific configurations that could be useful to future users, basic bug fixes, or addition of new options or modules for modeling your planet of choice. 
-An Isca team member will then review your Pull Request and suggest any changes needed before merging it in. Things to consider:
-- Before submitting a pull request, double check that the branch to be merged contains only changes you wish to add to the master branch. This will save time in reviewing the code.
-- If you add a new feature to the Fortran code, please make it off by default so that other users' results won't change if they update from the master. 
-- For any changes to model Fortran files, please run the trip-tests found in [/Isca/exp/test_cases/trip_test/](https://github.com/ExeClim/Isca/tree/master/exp/test_cases/trip_test). These compile and perform brief runs of some standard configurations to help identify any accidental changes to the model your commits may have caused. Isca includes a broad range of options, so try to take into consideration whether the changes you make will affect other configurations while you implement them.
-- For substantial additions of code, for example an entirely new module, please also include a test case in [/Isca/exp/test_cases/](https://github.com/ExeClim/Isca/tree/master/exp/test_cases/). This helps in testing that the option works as expected, and provides support for future users in using the new configuration.
-- Please do not make changes to existing test cases, these are here for trip-testing as well as user guidance.
-- As well as our model work on Isca, we are all Isca users ourselves, so responding to Pull Requests may take time, but we will aim to respond to urgent queries as soon as we can.
-
-For more information, please read the [contributing guide](https://github.com/execlim/Isca/blob/master/docs/source/contributing.rst).
-
-## License
-
-Isca is distributed under a GNU GPLv3 license. See the [`LICENSE`](LICENSE) file for details. 
-
-RRTM/RRTMG: Copyright © 2002-2010, Atmospheric and Environmental Research, Inc. (AER, Inc.). 
-This software may be used, copied, or redistributed as long as it is not sold and this 
-copyright notice is reproduced on each copy made. This model is provided as is without 
-any express or implied warranties.
-
-Some of the code provided in the `src/atmos_params/socrates/interface` folder were provided by the UK Met Office,
-and are therefore covered by British Crown Copyright. The copyright statement at the top of the 
-relevant code is provided below. For the `copyright.txt` refered to in this statement, please see the
-Socrates source code itself, which is downloadable from the Met Office, and is not packaged with Isca.
-
-```
-! *****************************COPYRIGHT*******************************
-! (C) Crown copyright Met Office. All rights reserved.
-! For further details please refer to the file COPYRIGHT.txt
-! which you should have received as part of this distribution.
-! *****************************COPYRIGHT*******************************
+true_response       = free_2x        − free_1x
+diagnosed_response  = prescribed_2x  − prescribed_1x
+contamination       = diagnosed − true = error_2x − error_1x
 ```
 
-The `check_disk_space.py` script, which is used as part of the email-alerts functionality
-of the `gfdl` module, was written by Giampaolo Rodola and is released under the MIT license.
+If the bias has similar magnitude and spatial pattern in 1×CO₂ and 2×CO₂
+prescribed runs, the contamination is small and the diagnosed response
+faithfully reflects the true climate response. `analyze_symmetry.py`
+quantifies this for the four key fields (surface temperature, precipitation,
+zonal-mean atmospheric temperature, zonal-mean specific humidity) by
+computing pattern correlations and contamination/signal RMS ratios.
 
-The parts of Isca provided by GFDL are also released under a GNU GPL license. A copy of the 
-relevant GFDL license statement is provided below.
+The full symmetry workflow (run from `exp/test_cases/prescribed_q/`):
 
+```bash
+cd exp/test_cases/prescribed_q/
+
+python baseline_clim_ice.py            # 1×CO₂ baseline
+python build_climatology.py ice
+python test_clim_prescribed_ice.py     # 1×CO₂ prescribed
+
+python baseline_clim_ice_2xco2.py      # 2×CO₂ baseline (co2ppmv = 600)
+python build_climatology.py ice_2xco2
+python test_clim_prescribed_ice_2xco2.py
+
+python analyze_symmetry.py             # quantitative symmetry diagnostic
 ```
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-!!                                                                   !!
-!!                   GNU General Public License                      !!
-!!                                                                   !!
-!! This file is part of the Flexible Modeling System (FMS).          !!
-!!                                                                   !!
-!! FMS is free software; you can redistribute it and/or modify it    !!
-!! under the terms of the GNU General Public License as published by !!
-!! the Free Software Foundation, either version 3 of the License, or !!
-!! (at your option) any later version.                               !!
-!!                                                                   !!
-!! FMS is distributed in the hope that it will be useful,            !!
-!! but WITHOUT ANY WARRANTY; without even the implied warranty of    !!
-!! MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the      !!
-!! GNU General Public License for more details.                      !!
-!!                                                                   !!
-!! You should have received a copy of the GNU General Public License !!
-!! along with FMS. if not, see: http://www.gnu.org/licenses/gpl.txt  !!
-!!                                                                   !!
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-```
+
+Interpretation guide (printed by `analyze_symmetry.py`): contamination/signal
+< ~0.2 means symmetry holds well; pattern correlation between the two
+errors > ~0.7 means the bias has the same shape in both runs; pattern
+correlation between diagnosed and true response > ~0.9 means the diagnosed
+response is faithful.
+
+### Implementation notes
+
+**`src/atmos_spectral/model/spectral_dynamics.F90`** — new namelist
+parameters; interpolator initialisation for two `interpolate_type` objects
+(horizontal and vertical tendency); prescribed forcing branch in
+`update_tracers`; diagnostic registration for `dt_q_hori` / `dt_q_vert`.
+
+**`src/atmos_shared/interpolator/interpolator.F90`** — two fixes required for
+this use case:
+
+- *Calendar string mismatch*: the FMS diag manager writes `360_day` but the
+  interpolator only accepted `thirty_day_months`.  Both strings are now
+  accepted.
+- *Spurious vertical remapping*: a new `INTERP_NONE` option bypasses vertical
+  remapping entirely.  Without it, passing spatially-varying `p_half` to the
+  interpolator causes remapping from the file's 1-D reference pressures to the
+  model's actual pressures, mixing adjacent sigma levels and producing large
+  errors when surface pressure is non-uniform.
+
+---
+
+## 2. Thermodynamic Sea Ice
+
+### Overview
+
+A Stefan-type prognostic sea ice model is coupled to the slab ocean mixed
+layer.  When surface temperature falls to the freezing point, ice grows
+downward; the ice thickness evolves according to the conductive heat flux
+through the ice layer and a prescribed basal ocean heat flux.  The ice albedo
+is applied directly in the mixed-layer surface energy balance.
+
+The ice thickness can optionally be **nudged** toward a target field
+(`do_nudge_ice`), relaxing the model ice to a reference state on a timescale
+`thermo_ice_nudge_timescale`.  Because the nudging flux is a non-conservative
+source/sink, `do_nudging_correction` compensates its area-weighted global mean
+with a uniform flux applied over the ice-free region, so the scheme conserves
+global energy.  The applied nudging flux and the correction are written as the
+`ice_nudge_flux` / `ice_nudge_correction` diagnostics (with `_avg` global-mean
+scalars).  Note the correction is state-dependent — its global mean differs
+between climates — so it does not fully cancel in a perturbation difference; the
+`ice_nudge_correction_avg` diagnostic lets you quantify that residual.
+
+### Namelist parameters
+
+Add to `mixed_layer_nml`:
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `do_thermo_ice` | logical | `.false.` | Enable thermodynamic sea ice |
+| `do_explicit` | logical | `.false.` | Explicit (vs. implicit) timestepping |
+| `thermo_ice_albedo` | real | `0.4` | Albedo of ice-covered surface |
+| `t_surf_freeze` | real | `TFREEZE` | Freezing temperature of surface water (K) |
+| `t_thermo_ice_base` | real | `TFREEZE` | Temperature at base of ice (K) |
+| `L_thermo_ice` | real | `3e8` | Latent heat of fusion (J m⁻³) |
+| `k_thermo_ice` | real | `2.0` | Thermal conductivity of ice (W m⁻¹ K⁻¹) |
+| `thermo_ice_basal_flux_const` | real | `120.0` | Ocean–ice basal heat flux coefficient (W m⁻² K⁻¹) |
+| `do_var_thermo_ice_albedo` | logical | `.false.` | Variable albedo as a function of ice thickness |
+| `do_nudge_ice` | logical | `.false.` | Nudge ice thickness toward a target file |
+| `nudge_ice_file_name` | string | `'nudge_ice'` | Nudging target file name |
+| `nudge_ice_field` | string | `'nudge_ice'` | Field name within nudging file |
+| `thermo_ice_nudge_timescale` | real | `2592000.` | Nudging timescale (s); default 30 days |
+| `time_varying_nudge_ice` | logical | `.true.` | Time-varying nudging target |
+| `do_nudging_correction` | logical | `.false.` | Compensate the global mean of the ice-nudging flux with a uniform flux over the ice-free region (conserves global energy) |
+| `correct_nh_only` | logical | `.false.` | Apply that correction only over the NH ice-free region |
+| `read_const_correct` | logical | `.true.` | On restart, read `const_correct` from `mixed_layer.res` (else initialise to 0) |
+| `read_nudge_out` | logical | `.true.` | On restart, read `nudge_out` from `mixed_layer.res` (else initialise to 0) |
+| `do_prescribe_albedo` | logical | `.false.` | Prescribe surface albedo from file |
+| `albedo_file_name` | string | `'albedo'` | Prescribed albedo file name |
+| `albedo_field` | string | `'albedo'` | Field name within albedo file |
+| `time_varying_albedo` | logical | `.true.` | Time-varying prescribed albedo |
+| `thin_ice_melt` | logical | `.true.` | Allow thin ice to melt completely |
+
+### Diagnostics
+
+Use these **registered diag-field names** in your diag table (all in the
+`mixed_layer` module). They differ from the internal Fortran variable names —
+notably the ice thickness/flux are registered as `h_ice`/`flux_ice`, **not**
+`h_thermo_ice`/`flux_thermo_ice`. The FMS diag manager silently ignores
+unrecognized field names (writing only a note to the log), so a mistyped name
+yields no output and no error — double-check against this table.
+
+| Field | Module | Description |
+|---|---|---|
+| `ice_conc` | `mixed_layer` | Sea-ice concentration (fraction) |
+| `h_ice` | `mixed_layer` | Sea-ice thickness (m) — internal var `h_thermo_ice` |
+| `flux_ice` | `mixed_layer` | Conductive heat flux through ice (W m⁻²) — internal var `flux_thermo_ice` |
+| `t_ml` | `mixed_layer` | Mixed-layer (ocean) temperature (K) |
+| `albedo` | `mixed_layer` | Surface albedo |
+| `ice_nudge_flux` | `mixed_layer` | Ice-nudging heat flux (W m⁻²) — internal var `nudge_out` |
+| `ice_nudge_correction` | `mixed_layer` | Energy-conservation correction flux over the ice-free region (W m⁻²) — internal var `const_correct` |
+| `ice_nudge_flux_avg` | `mixed_layer` | Area-weighted global mean of `ice_nudge_flux` (scalar, W m⁻²) |
+| `ice_nudge_correction_avg` | `mixed_layer` | Area-weighted global mean of `ice_nudge_correction` (scalar, W m⁻²) |
+
+### Usage notes
+
+- Thermodynamic sea ice requires `mixed_layer_bc = .true.` in
+  `idealized_moist_phys_nml`.
+- The demo scripts (`demo_baseline.py`, `demo_prescribed_lht.py`) use
+  `do_thermo_ice = .false.` and `do_explicit = .false.`.  The production
+  prescribed-Q scripts (`baseline_clim_ice.py`, `test_clim_prescribed_ice.py`,
+  and the `_2xco2` variants) demonstrate a working sea-ice configuration:
+  `do_thermo_ice = .true.`, `do_explicit = .true.`, `thermo_ice_albedo = 0.45`.
+- With `do_nudge_ice = .true.`, the nudging file must be placed in `INPUT/`
+  (add it to `exp.inputfiles`).
+
+### Implementation notes
+
+**`src/atmos_spectral/driver/solo/mixed_layer.F90`** — ice thickness
+prognostic (`h_thermo_ice`); Stefan conduction scheme; basal ocean heat flux
+parameterisation; ice albedo; optional ice-nudging and prescribed-albedo
+branches; global energy-conservation correction for the nudging flux.
+
+**`src/atmos_spectral/driver/solo/idealized_moist_phys.F90`** — updated
+interface to pass ice-related state to and from the mixed layer; updated
+`mixed_layer` call signature.
+
+---
+
+## Modified files summary
+
+| File | Feature |
+|---|---|
+| `src/atmos_spectral/model/spectral_dynamics.F90` | Prescribed moisture advection |
+| `src/atmos_shared/interpolator/interpolator.F90` | Prescribed moisture advection (bug fixes) |
+| `src/atmos_spectral/driver/solo/mixed_layer.F90` | Thermodynamic sea ice |
+| `src/atmos_spectral/driver/solo/idealized_moist_phys.F90` | Thermodynamic sea ice |

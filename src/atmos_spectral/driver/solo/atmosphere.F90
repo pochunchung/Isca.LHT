@@ -142,7 +142,8 @@ dt_real      = float(dt_integer)
 
 call get_number_tracers(MODEL_ATMOS, num_prog=num_tracers)
 allocate (tracer_attributes(num_tracers))
-call spectral_dynamics_init(Time, Time_step, tracer_attributes, dry_model, nhum)
+call spectral_dynamics_init(Time, Time_step, tracer_attributes, dry_model, nhum  )
+
 call get_grid_domain(is, ie, js, je)
 call get_num_levels(num_levels)
 
