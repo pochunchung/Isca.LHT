@@ -36,8 +36,6 @@ Add to `spectral_dynamics_nml`:
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `do_q_prescribed` | logical | `.false.` | Enable prescribed moisture advection |
-| `prescribe_q_vert` | logical | `.true.` | Also prescribe the vertical tendency; `.false.` = horizontal-only (vertical advection left online) |
-| `q_prescribed_additive` | logical | `.false.` | `.true.` = add the prescribed tendency on top of the model's online tendency; `.false.` = replace it |
 | `q_prescribed_file` | string | `'q_prescribed'` | Forcing file name (no path, no `.nc`) |
 | `q_prescribed_field_hori` | string | `'dt_q_adv_hori'` | Forcing-file variable name for the horizontal tendency |
 | `q_prescribed_field_vert` | string | `'dt_q_adv_vert'` | Forcing-file variable name for the vertical tendency |
